@@ -247,23 +247,19 @@ async function loadFB(){if(F)return F;const b='https://www.gstatic.com/firebasej
  return F}
 const D=(...p)=>F.doc(F.db,...p),COL=n=>F.collection(F.db,n);
 // 학생이 직접 저장하는 값(꾸미기·가방 등). XP·스탯·숙련도·클리어는 progress(교사만 쓰기)에 있다
-const CLIENT=['gold','nickT','nickSet','nickReq','cards','packs','pity','packDay','shard','mats','items','dex','wrong','daily','role','set8','claim','log'];
+const CLIENT=['wrong','daily','role','log','pkSeen']; // 골드·카드·아이템 등은 progress(선생님만 쓰기)에 있다
 const PROG0=()=>({xp:0,stat:{},unit:{},m:{},clear:{},tries:{},results:{},dx:{d:'',x:0},rw:{gold:0,packs:0,items:[]}});
 const normP=p=>{const o=Object.assign(PROG0(),p||{});o.rw=Object.assign({gold:0,packs:0,items:[]},o.rw);o.dx=o.dx||{d:'',x:0};return o};
 const AUTO=['베가','리겔','시리우스','알타이르','데네브','카펠라','스피카','폴룩스','레굴루스','미라','미모사','두베','카스토르','안타레스'];
-function blank(pl){return fix({me:{code:pl.code,nick:pl.nick||pl.autoNick,autoNick:pl.autoNick,cls:pl.cls,guild:pl.guild},gold:0,nickT:{bought:0,have:0},nickSet:0,nickReq:null,ban:[],xp:0,stat:{},unit:{},m:{},clear:{},tries:{},items:[],dex:[],mats:0,wrong:[],log:[],daily:{d:'',x:0,att:0},grants:[],pending:[],bossOpen:0,role:'딜러',job:'',cards:{},packs:1,claim:{gold:0,packs:0,items:0}})}
+function blank(pl){return fix({me:{code:pl.code,nick:pl.nick||pl.autoNick,autoNick:pl.autoNick,cls:pl.cls,guild:pl.guild},gold:0,nickT:{bought:0,have:0},nickSet:0,nickReq:null,ban:[],xp:0,stat:{},unit:{},m:{},clear:{},tries:{},items:[],dex:[],mats:0,wrong:[],log:[],daily:{d:'',x:0,att:0},grants:[],pending:[],bossOpen:0,role:'딜러',job:'',cards:{},packs:0,pkSeen:0})}
 const Cloud={t:null,
- data(){const o={};CLIENT.forEach(k=>{if(S[k]!==undefined)o[k]=S[k]});o.log=(S.log||[]).slice(0,20).map(r=>({questId:String(r.questId),submittedAt:String(r.submittedAt||'')}));const j=JSON.parse(JSON.stringify(o));j.seen=F.serverTimestamp();return j},
+ data(){const o={};CLIENT.forEach(k=>{if(S[k]!==undefined)o[k]=S[k]});o.wrong=(S.wrong||[]).slice(-300);o.log=(S.log||[]).slice(0,20).map(r=>({questId:String(r.questId),submittedAt:String(r.submittedAt||'')}));const j=JSON.parse(JSON.stringify(o));j.seen=F.serverTimestamp();return j},
  save(){clearTimeout(this.t);this.t=setTimeout(()=>this.flush(),2500)},
  flush(){clearTimeout(this.t);this.t=null;if(ROLE!=='student'||!S)return Promise.resolve();try{return F.setDoc(D('saves',ME.uid),this.data()).catch(e=>console.warn('save',e))}catch(e){console.warn('save',e);return Promise.resolve()}},
  apply(p){P=normP(p);const before=S.xp||0;
   ['xp','stat','unit','m','clear','tries'].forEach(k=>S[k]=P[k]);
   if(!S.daily||S.daily.d!==today())S.daily={d:today(),x:0,att:0};S.daily.x=P.dx.d===today()?P.dx.x:0;
-  const c=S.claim||(S.claim={gold:0,packs:0,items:0}),got=[];
-  if(P.rw.gold>c.gold){S.gold+=P.rw.gold-c.gold;got.push('골드 '+(P.rw.gold-c.gold));c.gold=P.rw.gold}
-  if(P.rw.packs>c.packs){S.packs+=P.rw.packs-c.packs;got.push('카드팩 '+(P.rw.packs-c.packs)+'개');c.packs=P.rw.packs}
-  while(c.items<P.rw.items.length){const it=P.rw.items[c.items++];S.items.push({k:it.k,used:0,at:it.at,why:it.why});got.push(ITEMS[it.k]||'아이템')}
-  if(got.length)Cloud.save();
+  const got=ecoView(started);
   Object.values(P.results||{}).forEach(r=>{if(r&&WAIT[r.sid]){const f=WAIT[r.sid];delete WAIT[r.sid];f(r)}});
   return{gain:S.xp-before,got}}};
 // 답안 제출: 학생 기기가 하는 유일한 '기록' 일. 점수와 XP는 정하지 않는다
@@ -278,6 +274,82 @@ async function send(questId,answers,submittedAt){
 function queueMon(pid,x){if(ROLE!=='student')return;(MONQ[pid]=MONQ[pid]||[]).push(x);if(MONQ[pid].length>=5)flushMon()}
 function flushMon(){if(ROLE!=='student')return;const q=MONQ;MONQ={};Object.entries(q).forEach(([pid,list])=>{if(list.length)send(pid+'-mon',{list})})}
 const Server={mastery(c,ok){const r=S.m[c]||(S.m[c]={c:0,n:0});r.n++;if(ok)r.c++}}; // 화면 즉시 반영용. 진짜 값은 채점기가 덮어쓴다
+/* ---- 경제 서버 검증 (4판, 2026-12-08) ----
+   골드·재료·카드·카드팩·천장·닉네임 변경권·아이템은 progress 문서(선생님만 쓰기)에만 있다.
+   학생 기기는 '요청'(submissions에 att, shop-pack, shop-nick, nick-req, item-use, init)만 보낸다.
+   선생님 화면의 자동 채점기가 요청을 검사해 처리한다. 카드팩 결과(확률·천장·중복 전환)도 채점기가 정한다.
+   학생 기기는 받은 팩을 '뒤집어 보기'만 한다(saves.pkSeen: 어디까지 열어 봤는지). */
+const ECO_Q=['init','att','shop-pack','shop-nick','nick-req','item-use'];
+const W0=()=>({gold:0,mats:0,pity:0,pd:{d:'',n:0},nb:0,nh:0,ns:0,att:'',pkN:0});
+function nickBad(t){t=String(t||'').trim();const low=t.toLowerCase();
+ if(t.length<2||t.length>8)return'2~8자로 지어 주세요';
+ if(!/^[가-힣A-Za-z0-9]+$/.test(t))return'한글, 영문, 숫자만 쓸 수 있어요';
+ if(/\d{4,}/.test(t))return'숫자는 3자리까지만 쓸 수 있어요 (학번 금지)';
+ if(BAN.some(w=>low.includes(w.toLowerCase())))return'쓸 수 없는 낱말이 들어 있어요';return''}
+// 채점기(선생님 기기)에서만 부른다: 카드팩 한 개를 뽑아 progress에 넣는다
+function rollPack(P,day,why){const w=P.w;w.pity++;const res=[];
+ for(let i=0;i<PACK.size;i++){let r=rollRar();if(i===PACK.size-1&&w.pity>=PACK.pity&&!res.some(x=>x.r==='전설'))r='전설';res.push(pick(CARDS.filter(k=>k.r===r)))}
+ if(res.some(k=>k.r==='전설'))w.pity=0;
+ const c=res.map(k=>{const d=P.cards[k.id]?1:0;P.cards[k.id]=(P.cards[k.id]||0)+1;if(d){w.gold+=DUP[k.r].g;w.mats+=DUP[k.r].m}return{id:k.id,d}});
+ const pk={n:++w.pkN,at:day,why,c};if(!P.set8&&CARDS.every(k=>P.cards[k.id])){P.set8=1;pk.done=1}
+ P.pk=(P.pk||[]).concat([pk]).slice(-40);return pk}
+// 처음 처리할 때 한 번: 지금까지 서버가 준 골드·카드팩(rw)으로 지갑을 만든다. 시작 카드팩 1개 포함
+function ecoInit(P,day){if(P.w)return;P.w=W0();P.w.gold=P.rw.gold||0;P.cards={};P.pk=[];P.iu={};P.wr=[];P.nreq=null;P.set8=0;
+ for(let i=0;i<(P.rw.packs||0)+1;i++)rollPack(P,day,i?'퀘스트 보상':'시작 카드팩')}
+// 몬스터 답 하나: XP·골드·재료는 하루 추가 XP 한도 안에서만. 오답의 샘 물약은 실제로 틀렸던 문제만
+function ecoMon(P,it,x,ok,day){const key=x.id||('#'+x.q);P.wr=P.wr||[];let xp=0;
+ if(ok&&!x.well){xp=XPN(P,XP.monster,'earth',1,day);if(xp&&P.w){P.w.gold+=({하:2,중:3,상:5})[it.lv]||2;P.w.mats++}}
+ if(!ok&&!x.well&&!P.wr.includes(key))P.wr=P.wr.concat([key]).slice(-300);
+ if(ok&&x.well&&P.wr.includes(key)){P.wr=P.wr.filter(k=>k!==key);P.rw.items.push({k:'potion',at:day,why:'오답의 샘 정답'})}
+ return xp}
+// 요청 처리. 결과 문구는 progress.results[요청]에 남아 학생 화면에 뜬다
+function ecoJudge(P,q,ans,day){if(!ECO_Q.includes(q))return null;const w=P.w,no=msg=>({ok:false,msg});
+ if(q==='init')return{ok:true,msg:''};
+ if(q==='att'){if(w.att===day)return no('오늘 출석 보상은 이미 받았어요');w.att=day;w.gold+=5;w.mats++;return{ok:true,msg:'출석 보상: 사냥 재료 1개 · 골드 5'}}
+ if(q==='shop-pack'){if(w.pd.d!==day)w.pd={d:day,n:0};if(w.pd.n>=PACK.dayMax)return no('오늘 살 수 있는 카드팩을 다 샀어요');if(w.gold<PACK.price)return no('골드가 모자라요');
+  w.gold-=PACK.price;w.pd.n++;rollPack(P,day,'골드로 구매');return{ok:true,msg:'카드팩 1개를 샀어요. 가방에서 열어 보세요'}}
+ if(q==='shop-nick'){if(!w.ns)return no('첫 닉네임이 정해진 뒤에 살 수 있어요');if(w.nh)return no('이미 변경권을 가지고 있어요');if(w.nb>=NICK_MAX)return no('변경권 구매 한도에 도달했어요');if(w.gold<NICK_PRICE)return no('골드가 모자라요');
+  w.gold-=NICK_PRICE;w.nb++;w.nh++;return{ok:true,msg:'닉네임 변경권을 샀어요'}}
+ if(q==='nick-req'){if(ans.cancel){P.nreq=null;return{ok:true,msg:'닉네임 신청을 취소했어요'}}const name=String(ans.name||'').trim(),e=nickBad(name);if(e)return no(e);
+  if(w.ns&&!w.nh)return no('닉네임을 바꾸려면 변경권이 필요해요');P.nreq={name,kind:w.ns?'change':'set',at:day};return{ok:true,msg:'선생님께 닉네임 승인 신청을 보냈어요'}}
+ if(q==='item-use'){const i=Math.floor(+ans.i),it=P.rw.items[i];P.iu=P.iu||{};if(!it||P.iu[i])return no('쓸 수 없는 아이템이에요');P.iu[i]=day;return{ok:true,msg:(ITEMS[it.k]||'아이템')+' 사용 처리 · 선생님 화면에 기록됨'}}
+ return null}
+// 학생 화면: progress에서 보이는 값을 만든다(열어 보지 않은 팩의 카드는 아직 도감에 안 보임)
+function ecoView(tell){if(ROLE!=='student'||!S||!P)return[];const old={g:S.gold||0,p:S.packs||0,i:(S.items||[]).length},got=[];
+ S.items=(P.rw.items||[]).map((it,i)=>({k:it.k,used:P.iu&&P.iu[i]?1:0,at:it.at,why:it.why}));
+ const w=P.w;if(!w){S.gold=P.rw.gold||0;S.mats=0;S.packs=0;S.cards={};S.pity=0;S.packDay={d:'',n:0};S.nickT={bought:0,have:0};S.nickSet=0;S.nickReq=null;S.set8=0;return got}
+ S.gold=w.gold;S.mats=w.mats;S.pity=w.pity;S.packDay=w.pd||{d:'',n:0};S.nickT={bought:w.nb||0,have:w.nh||0};S.nickSet=w.ns||0;S.nickReq=P.nreq||null;S.set8=P.set8||0;
+ if(!S.daily||S.daily.d!==today())S.daily={d:today(),x:0,att:0};S.daily.att=w.att===today()?1:0;
+ const seen=S.pkSeen||0,un=(P.pk||[]).filter(x=>x.n>seen),cards=Object.assign({},P.cards||{});
+ un.forEach(x=>x.c.forEach(c=>{cards[c.id]=(cards[c.id]||0)-1;if(cards[c.id]<=0)delete cards[c.id]}));S.cards=cards;S.packs=un.length;
+ if(un.some(x=>x.done))S.set8=0; // 완성 팩을 열어 볼 때 축하
+ if(tell){if(S.gold>old.g)got.push('골드 '+(S.gold-old.g));if(S.packs>old.p)got.push('카드팩 '+(S.packs-old.p)+'개');for(let i=old.i;i<S.items.length;i++)got.push(ITEMS[S.items[i].k]||'아이템')}
+ return got}
+// 학생 팩 열기: 선생님 채점기가 이미 뽑아 둔 결과를 차례로 보여 준다
+function openPackS(){const seen=S.pkSeen||0,x=(P&&P.pk||[]).filter(p=>p.n>seen).sort((a,b)=>a.n-b.n)[0];if(!x)return null;
+ S.pkSeen=x.n;save();ecoView(false);
+ const out=x.c.map(c=>{const k=CARDS.find(z=>z.id===c.id);return k&&{k,isNew:!c.d,conv:c.d?DUP[k.r]:null}}).filter(Boolean);return{out,done:!!x.done}}
+// 학생 요청 보내기: 같은 종류 요청은 하나씩. 선생님 화면이 켜져 있으면 몇 초 안에 처리된다
+const PEND={};
+async function ecoAct(q,ans,label){if(PEND[q])return toast('앞 요청을 처리하는 중이에요. 잠시만 기다려 주세요');PEND[q]=1;if(view!=='boss')render();
+ const sid=await send(q,ans);if(!sid){delete PEND[q];if(view!=='boss')render();return}
+ toast(label+' · 선생님 화면이 켜져 있으면 몇 초 안에 처리돼요');
+ WAIT[sid]=r=>{delete PEND[q];if(r.msg)toast(r.msg);if(view!=='boss')render()}}
+// 교사: 닉네임 승인·반려
+async function nickDecide(r,ok){let name='';await F.runTransaction(F.db,async tx=>{const pref=D('progress',r.uid),ps=await tx.get(pref);const P=normP(ps.exists()?ps.data():null);const q=P.nreq;if(!q)throw new Error('이미 처리된 신청이에요');
+  if(ok){if(!P.w)throw new Error('지갑이 아직 없어요');if(q.kind==='change'){if(!P.w.nh)throw new Error('변경권이 없어 승인할 수 없어요');P.w.nh--}P.w.ns=1;name=q.name;tx.update(D('players',r.uid),{nick:q.name})}
+  P.nreq=null;tx.set(pref,P)});return name}
+async function nickRevert(r){await F.runTransaction(F.db,async tx=>{const pref=D('progress',r.uid),ps=await tx.get(pref);const P=normP(ps.exists()?ps.data():null);if(P.w)P.w.ns=0;P.nreq=null;tx.set(pref,P);tx.update(D('players',r.uid),{nick:r.autoNick||r.nick})})}
+function nickPanel(ros){const L=ros.map((r,i)=>[r,i]).filter(([r])=>r.p.nreq);
+ return`<h3 style="margin-top:16px">닉네임 승인</h3><p class="sm mut">학생 화면과 채점기가 금칙어·길이를 먼저 검사한다. 실명이나 친구 이름인지 보고 승인한다. 변경은 변경권이 있어야 승인된다.</p>
+ ${L.length?`<table>${L.map(([r,i])=>`<tr><td class="nw">${esc(r.code)}</td><td>${esc(r.nick||'')} → <b>${esc(r.p.nreq.name)}</b> <span class="tag">${r.p.nreq.kind==='set'?'첫 설정':'변경권'}</span></td><td style="text-align:right" class="nw"><button data-na="${i}">승인</button> <button data-nr="${i}">반려</button></td></tr>`).join('')}</table>`:'<p class="sm">승인을 기다리는 닉네임이 없다.</p>'}
+ ${ros.some(r=>r.nick&&r.nick!==r.autoNick)?`<details style="margin-top:8px"><summary class="sm">정한 닉네임을 자동 닉네임으로 되돌리기</summary><table>${ros.map((r,i)=>r.nick&&r.nick!==r.autoNick?`<tr><td class="nw">${esc(r.code)}</td><td>${esc(r.nick)}</td><td style="text-align:right"><button data-nv="${i}">되돌리기</button></td></tr>`:'').join('')}</table></details>`:''}`}
+function bindNickPanel(ros){
+ document.querySelectorAll('[data-na],[data-nr]').forEach(b=>b.onclick=async()=>{const ok=b.dataset.na!=null,r=ros[+(ok?b.dataset.na:b.dataset.nr)];
+  if(ok&&ros.some(x=>x.uid!==r.uid&&x.nick===r.p.nreq.name))return toast('같은 반에 이미 있는 닉네임이에요. 반려해 주세요');
+  b.disabled=true;try{await nickDecide(r,ok);toast(r.code+(ok?' 닉네임 승인':' 닉네임 반려'));loadClass()}catch(e){toast('실패: '+(e.code||e.message));b.disabled=false}});
+ document.querySelectorAll('[data-nv]').forEach(b=>b.onclick=async()=>{const r=ros[+b.dataset.nv];b.disabled=true;try{await nickRevert(r);toast(r.code+' 자동 닉네임으로 되돌림');loadClass()}catch(e){toast('실패: '+(e.code||e.message));b.disabled=false}})}
+
 /* ---- 교사 기기에서만 도는 채점기 ---- */
 const dayOf=d=>{const p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())};
 function XPN(P,n,stat,extra,day){
@@ -286,14 +358,15 @@ function XPN(P,n,stat,extra,day){
  const after=lvl(P.xp).L;for(let L=before+1;L<=after;L++)P.rw.items.push({k:pick(['hint','ext','tool','seat']),at:day,why:'Lv.'+L+' 레벨업 보상'});return n}
 function judge(P,s,sid){let ans={};try{ans=JSON.parse(s.answers||'{}')||{}}catch(e){}
  const q=s.questId,day=dayOf(s.serverAt&&s.serverAt.toDate?s.serverAt.toDate():new Date()),mas=(c,ok)=>{const r=P.m[c]||(P.m[c]={c:0,n:0});r.n++;if(ok)r.c++};
+ const e=ecoJudge(P,q,ans,day);if(e)return e;
  if(MAIN[q]){const key=KEYS&&KEYS[q];if(!key)return{wait:1}; // 정답표가 없으면 채점하지 않고 남겨 둔다
   const detail=key.map((k,i)=>{const a=ans[i];const ok=k.t==='mc'?a===k.a:k.t==='blank'?k.a.includes(String(a||'').replace(/\s/g,'')):Array.isArray(a)&&a.join('|')===k.order.join('|');if(MAIN[q][i])mas(MAIN[q][i].c,ok);return ok});
   const score=Math.round(detail.filter(Boolean).length/key.length*100),ok=score>=80,t=P.tries[q]=(P.tries[q]||0)+1;let xp=0,pack=0;
-  if(ok&&!P.clear[q]){P.clear[q]=1;P.rw.gold+=20;P.rw.packs++;pack=1;xp=XPN(P,t>1?XP.retry:XP.main,'earth',0,day)}
+  if(ok&&!P.clear[q]){P.clear[q]=1;P.rw.gold+=20;P.rw.packs++;if(P.w){P.w.gold+=20;rollPack(P,day,'퀘스트 보상')}pack=1;xp=XPN(P,t>1?XP.retry:XP.main,'earth',0,day)}
   P.results[q]={sid,score,ok,detail,ex:key.map(k=>k.ex||''),xp,pack,retry:t>1};return{score,ok,xp}}
- if(/-mon$/.test(q)){const bank=BANK[q.replace(/-mon$/,'')]||[];let xp=0,n=0,c=0;(ans.list||[ans]).slice(0,20).forEach(x=>{const it=x.id?bank.find(b=>b.id===x.id):bank[x.q];if(!it)return;const ok=it.a===x.pick;n++;if(ok)c++;mas(it.c,ok);if(ok&&!x.well)xp+=XPN(P,XP.monster,'earth',1,day)});return{score:n?Math.round(c/n*100):null,xp}}
+ if(/-mon$/.test(q)){const bank=BANK[q.replace(/-mon$/,'')]||[];let xp=0,n=0,c=0;(ans.list||[ans]).slice(0,20).forEach(x=>{const it=x.id?bank.find(b=>b.id===x.id):bank[x.q];if(!it)return;const ok=it.a===x.pick;n++;if(ok)c++;mas(it.c,ok);xp+=ecoMon(P,it,x,ok,day)});return{score:n?Math.round(c/n*100):null,xp}}
  if(/-exp$/.test(q)){let xp=0;if(!P.tries[q])xp=XPN(P,XP.report,'inq',0,day);P.tries[q]=(P.tries[q]||0)+1;return{ok:true,xp,review:1}}
- if(q==='8-1-B'){let xp=0;if(ans.win&&!P.clear[q]){P.clear[q]=1;xp=XPN(P,XP.boss,'coop',0,day)}return{ok:!!ans.win,xp}}
+ if(q==='8-1-B'){if(!(s._open||{})[q])return{ok:false,msg:'보스전이 아직 열리지 않았어요'};let xp=0;if(ans.win&&!P.clear[q]){P.clear[q]=1;xp=XPN(P,XP.boss,'coop',0,day)}return{ok:!!ans.win,xp}}
  return{}}
 async function loadKeys(){const sn=await F.getDocs(COL('keys'));KEYS={};sn.forEach(d=>{KEYS[d.id]=d.data().items});return KEYS}
 async function uploadKeys(file){try{const j=JSON.parse(await file.text());const k=j.keys||j;let n=0;
@@ -307,7 +380,7 @@ const Grader={on:false,off:null,busy:false,q:[],n:0,last:'',
   while(this.q.length){const d=this.q.shift();try{await this.one(d)}catch(e){console.warn('grade',e);this.last='채점 실패 ('+(e.code||e.message)+')'}paintGrader()}
   this.busy=false;paintGrader()},
  async one(d){let res=null;await F.runTransaction(F.db,async tx=>{res=null;const sref=D('submissions',d.id),cur=await tx.get(sref);if(!cur.exists()||cur.data().graded)return;const s=cur.data();
-   const pref=D('progress',s.uid),ps=await tx.get(pref);const P=normP(ps.exists()?ps.data():null);const r=judge(P,s,d.id);if(r.wait){res=r;return}
+   const pref=D('progress',s.uid),ps=await tx.get(pref);const P=normP(ps.exists()?ps.data():null);ecoInit(P,dayOf(new Date()));if(s.questId==='8-1-B'){const c=await tx.get(D('classes',s.cls));s._open=c.exists()&&c.data().open||{}}const r=judge(P,s,d.id);if(r.wait){res=r;return}if(r.msg!=null&&r.msg!=='')P.results[s.questId]={sid:d.id,ok:!!r.ok,msg:r.msg};
    tx.set(pref,P);tx.update(sref,{graded:true,gradedAt:F.serverTimestamp(),score:r.score==null?null:r.score,ok:r.ok==null?null:!!r.ok,xp:r.xp||0,needsReview:!!r.review});res=r});
   if(res&&res.wait)this.last='정답표가 없는 퀘스트 답안은 남겨 둠';else if(res){this.n++;this.last=new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+' 마지막 채점'}}};
 // 별도 HTML 활동지가 iframe이나 새 창에서 결과를 보내면 같은 통로로 받는다
@@ -331,7 +404,7 @@ async function boot(){gateWait('게임 서버에 연결하는 중…');
 async function enter(u){gateWait('기록을 불러오는 중…');try{await loadContent();
  const pl=await F.getDoc(D('players',u.uid));
  if(pl.exists()){ME=u;ROLE='student';const sv=await F.getDoc(D('saves',u.uid));S=blank(pl.data());if(sv.exists())Object.assign(S,sv.data());S=fix(S);
-  const pr=await F.getDoc(D('progress',u.uid));Cloud.apply(pr.exists()?pr.data():null);
+  const pr=await F.getDoc(D('progress',u.uid));Cloud.apply(pr.exists()?pr.data():null);if(!P.w)send('init',{});
   offs.push(F.onSnapshot(D('progress',u.uid),d=>{if(!S)return;const r=Cloud.apply(d.exists()?d.data():null);if(!started)return;if(r.gain>0)toast('채점 반영 · +'+r.gain+' XP'+(r.got.length?' · '+r.got.join(', '):''));else if(r.got.length)toast('보상 도착: '+r.got.join(', '));if(view==='boss')chrome();else render()},e=>console.warn(e)));
   offs.push(F.onSnapshot(D('players',u.uid),d=>{if(!S||!d.exists())return;const x=d.data();S.me.nick=x.nick||S.me.nick;S.me.guild=x.guild||S.me.guild;if(started)chrome()},e=>console.warn(e)));
   offs.push(F.onSnapshot(D('classes',S.me.cls),d=>{if(!S)return;S.open=d.exists()&&d.data().open||{};if(started&&view!=='boss')render()},e=>console.warn(e)));
@@ -370,7 +443,7 @@ function vMap(){const w=WORLD[cont];const nodes=w.units.map((u,i)=>({t:u[0],s:ST
  ${u[2]?`<p>지역: <b>${esc(u[2])}</b><br>단원 보스: <b>${esc(u[3])}</b></p>`:'<p class="mut">지역 이름과 보스는 이 단원을 설계할 때 정한다.</p>'}
  ${live?`<p>중단원 2곳, 장소 6곳, 보스 3마리. 지금 플레이할 수 있는 첫 단원이다.</p><button class="go" onclick="location.hash='stars'">지역 들어가기</button>`:`<p class="mut">${w.g===1?'1학년 지역은 계획안의 단원 지도대로 열린다. 진도보다 한 단원 앞서 활동지와 보스전을 만든다.':'콘텐츠 제작 예정. 진도에 맞춰 한 단원씩 열린다.'}</p>`}</aside></div></section>`;
  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{cont=+b.dataset.c;wsel=cont===1?7:0;render()});
- const att=$('att');if(att)att.onclick=()=>{if(S.daily.d!==today())S.daily={d:today(),x:0,att:0};S.daily.att=1;S.mats++;S.gold+=5;save();toast('출석 보상: 사냥 재료 1개 · 골드 5');render()};
+ const att=$('att');if(att)att.onclick=()=>{if(ROLE==='student')return ecoAct('att',{},'출석 보상 요청');if(S.daily.d!==today())S.daily={d:today(),x:0,att:0};S.daily.att=1;S.mats++;S.gold+=5;save();toast('출석 보상: 사냥 재료 1개 · 골드 5');render()};
  const n=w.units.length;route($('rt'),nodes,zig(n,9,91),vzig(n),wsel,i=>{wsel=i;vMap()})}
 const pState=(p,i)=>{if(S.clear[p.id])return'done';if(ROLE==='teacher')return'open';return S.open&&S.open[p.id]?'open':'lock'}; // 장소는 선생님이 학급별로 연다(교사 모드 > 장소 열기)
 function vStars(){const nodes=PLACES.map((p,i)=>({t:p.n,s:p.boss?p.qn:p.s,ic:p.boss?'보스':i<4?i+1:i-3,st:pState(p,i),boss:p.boss}));const p=PLACES[psel],st=nodes[psel].st,bank=BANK[p.id]||[];
@@ -423,7 +496,7 @@ function hunt(p,w){const bank=BANK[p.id]||[];if(!bank.length)return toast('이 �
  $('sheetIn').innerHTML=`<div class="row" style="justify-content:space-between"><span class="tag ${w?'m':'b'}">${w?'오답의 샘':'몬스터 사냥'} · 난이도 ${q.lv}</span><button id="x">닫기</button></div><div class="mon" style="margin-top:12px">${monster(p.col)}<div><h3>${esc(p.mon)}</h3><p>${esc(q.q)}</p></div></div><div class="opts">${q.ch.map((c,j)=>`<button data-v="${j}">${esc(c)}</button>`).join('')}</div><div id="fb"></div>`;
  $('x').onclick=close;$('sheet').classList.add('on');
  document.querySelectorAll('#sheetIn [data-v]').forEach(b=>b.onclick=()=>{const ok=+b.dataset.v===q.a;Server.mastery(q.c,ok);let msg='';
-  if(ok){if(w){S.wrong=S.wrong.filter(x=>x!==w);S.items.push({k:'potion',used:0,at:today(),why:'오답의 샘 정답'});msg='오답 교정 성공! 회복 물약 획득'}else{const gd={하:2,중:3,상:5}[q.lv];S.gold+=gd;msg=`처치! 재료 1개 · 골드 ${gd} · XP는 채점 후 반영`;S.mats++}}
+  if(ok){if(w){S.wrong=S.wrong.filter(x=>x!==w);if(ROLE!=='student')S.items.push({k:'potion',used:0,at:today(),why:'오답의 샘 정답'});msg=ROLE==='student'?'오답 교정 성공! 채점 후 회복 물약이 들어와요':'오답 교정 성공! 회복 물약 획득'}else{const gd={하:2,중:3,상:5}[q.lv];if(ROLE!=='student'){S.gold+=gd;S.mats++}msg=ROLE==='student'?`처치! 골드 ${gd} · 재료 1개 · XP는 채점 후 반영(하루 한도 안에서)`:`처치! 재료 1개 · 골드 ${gd}`}}
   else{if(!S.wrong.some(x=>x.p===p.id&&(q.id?x.id===q.id:x.i===qi)))S.wrong.push(q.id?{p:p.id,i:qi,id:q.id}:{p:p.id,i:qi});msg='놓쳤다. 오답의 샘에 저장됨'}
   queueMon(p.id,{q:qi,id:q.id||'',pick:+b.dataset.v,well:w?1:0});save();
   document.querySelectorAll('#sheetIn [data-v]').forEach(x=>x.disabled=true);
@@ -500,9 +573,9 @@ function nickCard(){const r=S.nickReq,t=S.nickT,locked=S.nickSet&&!t.have;
  <div class="row" style="margin-top:12px;justify-content:space-between;border-top:1px solid var(--line);padding-top:12px"><span class="sm">닉네임 변경권 <b>${NICK_PRICE} 골드</b> <span class="mut">(임시 가격)</span> · 산 횟수 ${t.bought}/${NICK_MAX} · 가진 변경권 ${t.have}장</span>
  <button id="nBuy" ${!S.nickSet||t.have||t.bought>=NICK_MAX||S.gold<NICK_PRICE?'disabled':''}>${t.bought>=NICK_MAX?'구매 한도 도달':!S.nickSet?'첫 설정 뒤 구매 가능':t.have?'이미 가지고 있음':S.gold<NICK_PRICE?'골드 부족':'변경권 사기'}</button></div></div>`}
 function bindNick(){const q=$('nReq');if(q)q.onclick=()=>{const v=$('nIn').value.trim(),e=nickCheck(v);if(e){$('nErr').textContent=e;return}
-  S.nickReq={name:v,kind:S.nickSet?'change':'set',at:today()};save();toast('선생님께 승인 신청을 보냈어요');render()};
- const c=$('nCancel');if(c)c.onclick=()=>{S.nickReq=null;save();render()};
- const b=$('nBuy');if(b)b.onclick=()=>{if(S.gold<NICK_PRICE||S.nickT.bought>=NICK_MAX)return;S.gold-=NICK_PRICE;S.nickT.bought++;S.nickT.have++;S.log.unshift({questId:'shop-nick',gameCode:S.me.code,answers:{item:'닉네임 변경권',gold:-NICK_PRICE},submittedAt:new Date().toISOString()});save();toast('닉네임 변경권을 샀어요');render()}}
+  if(ROLE==='student')return ecoAct('nick-req',{name:v},'닉네임 신청');S.nickReq={name:v,kind:S.nickSet?'change':'set',at:today()};save();toast('선생님께 승인 신청을 보냈어요');render()};
+ const c=$('nCancel');if(c)c.onclick=()=>{if(ROLE==='student')return ecoAct('nick-req',{cancel:1},'신청 취소');S.nickReq=null;save();render()};
+ const b=$('nBuy');if(b)b.onclick=()=>{if(ROLE==='student')return ecoAct('shop-nick',{},'변경권 구매 요청');if(S.gold<NICK_PRICE||S.nickT.bought>=NICK_MAX)return;S.gold-=NICK_PRICE;S.nickT.bought++;S.nickT.have++;S.log.unshift({questId:'shop-nick',gameCode:S.me.code,answers:{item:'닉네임 변경권',gold:-NICK_PRICE},submittedAt:new Date().toISOString()});save();toast('닉네임 변경권을 샀어요');render()}}
 // 서버 자리: 교사 승인·반려·되돌리기
 const Nick={approve(){const r=S.nickReq;if(!r)return;if(r.kind==='change'){if(!S.nickT.have)return toast('변경권이 없어 승인할 수 없다');S.nickT.have--}S.me.nick=r.name;S.nickSet=1;S.nickReq=null;save()},
  reject(){S.nickReq=null;save()},
@@ -520,7 +593,7 @@ function vHero(){const l=lvl(S.xp),nt=nextTitle(l.L);const g2=WORLD[1].units;
  document.querySelectorAll('[data-job]').forEach(b=>b.onclick=()=>{S.job=b.dataset.job;save();render()});bindNick()}
 function vBag(){$('view').innerHTML=`<section class="band"><h1>가방 · 도감</h1><div class="grid2" style="margin-top:16px"><div>${dexPanel()}</div><div style="display:grid;gap:18px">${packPanel()}<div class="card"><h3>아이템 카드</h3><p class="sm mut">물건보다 특권. 실물 특권은 선생님이 확인 후 처리한다.</p><table>${S.items.map((it,i)=>`<tr><td><b>${ITEMS[it.k]}</b><div class="sm mut">${esc(it.why)} · ${esc(it.at)}</div></td><td style="text-align:right">${it.used?'<span class="tag">사용함</span>':`<button data-use="${i}">사용</button>`}</td></tr>`).join('')}</table><p class="sm">사냥 재료 <b>${S.mats}</b>개 · 카드팩 조각 <b>${S.shard}</b>/5</p></div></div></div></section>`;
  bindPack();
- document.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{const it=S.items[+b.dataset.use];it.used=1;S.log.unshift({questId:'item-use',gameCode:S.me.code,answers:{item:ITEMS[it.k]},submittedAt:new Date().toISOString()});save();toast(ITEMS[it.k]+' 사용 처리 · 선생님 화면에 기록됨');render()})}
+ document.querySelectorAll('[data-use]').forEach(b=>b.onclick=()=>{if(ROLE==='student')return ecoAct('item-use',{i:+b.dataset.use},'사용 요청');const it=S.items[+b.dataset.use];it.used=1;S.log.unshift({questId:'item-use',gameCode:S.me.code,answers:{item:ITEMS[it.k]},submittedAt:new Date().toISOString()});save();toast(ITEMS[it.k]+' 사용 처리 · 선생님 화면에 기록됨');render()})}
 function vGuild(){const mem=[S.me.nick+'(나)',...NAMES.filter((_,i)=>i%6===0)];const xs=[S.xp,164,140,201,118];const tot=xs.reduce((a,b)=>a+b,0);
  $('view').innerHTML=`<section class="band"><h1>길드 · ${esc(S.me.guild)}</h1><div class="grid2" style="margin-top:16px"><div class="card"><div class="row" style="justify-content:space-between"><h3>길드 레벨 ${1+Math.floor(tot/300)}</h3><span class="sm mut">길드원 XP 합 ${tot}</span></div><div class="bar" style="width:100%;margin:8px 0 14px"><i style="width:${tot%300/3}%"></i></div>
  <table><tr><th>길드원</th><th>이번 보스 역할</th><th>형성평가</th></tr>${mem.map((m,i)=>`<tr><td>${esc(m)}</td><td>${['딜러','탱커','디버퍼','서포터','딜러'][i]}</td><td>${i<4||S.clear['8-1-03']?'<span class="ok">통과</span>':'<span class="mut">미통과</span>'}</td></tr>`).join('')}</table>
@@ -570,7 +643,7 @@ async function createAccounts(){const rows=T.issued.filter(r=>!r.done);if(!rows.
 async function giveItem(r,k,why){await F.runTransaction(F.db,async tx=>{const pref=D('progress',r.uid),ps=await tx.get(pref);const P=normP(ps.exists()?ps.data():null);P.rw.items.push({k,at:today(),why});XPN(P,XP.part,'inq',0,today());tx.set(pref,P)});
  await F.addDoc(COL('grants'),{uid:r.uid,code:r.code,cls:r.cls,at:today(),unit:'별과 우주',item:ITEMS[k],why,serverAt:F.serverTimestamp()})}
 async function reviewOk(id){await F.runTransaction(F.db,async tx=>{const sref=D('submissions',id),s=await tx.get(sref);if(!s.exists()||!s.data().needsReview)return;const pref=D('progress',s.data().uid),ps=await tx.get(pref);const P=normP(ps.exists()?ps.data():null);XPN(P,XP.reportOk,'inq',0,today());tx.set(pref,P);tx.update(sref,{needsReview:false,reviewedAt:F.serverTimestamp()})})}
-async function answersTSV(){const sn=await F.getDocs(F.query(COL('submissions'),F.where('cls','==',T.cls)));const rows=sn.docs.map(d=>d.data()).sort((a,b)=>String(a.submittedAt).localeCompare(String(b.submittedAt)));
+async function answersTSV(){const sn=await F.getDocs(F.query(COL('submissions'),F.where('cls','==',T.cls)));const rows=sn.docs.map(d=>d.data()).filter(r=>!ECO_Q.includes(r.questId)).sort((a,b)=>String(a.submittedAt).localeCompare(String(b.submittedAt)));
  const h=['게임코드','반','기록종류','퀘스트ID','소단원','성취기준','제출시각','점수','통과','답안'];
  return[h.join('\t')].concat(rows.map(r=>{const p=placeOf(r.questId);return[r.code,r.cls,kindOf(r.questId),r.questId,p?p.s:'',p&&p.std?p.std:'',stamp(r.submittedAt),r.score==null?'':r.score,r.ok==null?'':(r.ok?'O':'X'),r.answers].map(clean).join('\t')})).join('\n')}
 const notesTSV=()=>['날짜\t게임코드\t단원\t종류\t내용'].concat(T.gr.map(g=>[g.at,g.code,g.unit,g.item,g.why].map(clean).join('\t'))).join('\n');
@@ -617,7 +690,7 @@ function vTeacher(){if(ROLE!=='teacher'){location.hash='lobby';return}const link
  <div class="row" style="margin-top:8px"><button id="iss">① 코드 만들기</button>${T.issued.length?`<button class="go" id="mk" ${T.issued.every(r=>r.done)?'disabled':''}>② 서버에 계정 만들기 (${T.issued.filter(r=>!r.done).length}명)</button>`:''}</div>
  <p class="sm" id="issM" style="margin:8px 0 0">${esc(T.issMsg)}</p>
  ${T.issued.length?`<div class="scroll" style="max-height:220px;margin-top:8px"><table><tr><th>게임 코드</th><th>반</th><th>초기 비밀번호</th><th>상태</th></tr>${T.issued.map(r=>`<tr><td class="nw">${esc(r.code)}</td><td>${esc(r.cls)}</td><td class="nw">${esc(r.pw)}</td><td class="sm ${r.done?'ok':r.err?'no':'mut'}">${r.done?'만듦':r.err?esc(r.err):'대기'}</td></tr>`).join('')}</table></div><textarea id="issT" rows="3" readonly style="margin-top:8px;font-size:13px">${esc(issuedTSV())}</textarea><button id="issC" style="margin-top:8px" ${T.issued.some(r=>r.done)?'':'disabled'}>③ 만든 계정 명단 복사</button>`:''}</div>
- <div class="card"><h3>명단 연결 (이 화면에서만)</h3><p class="sm mut" style="margin:4px 0 8px">선생님 시트에서 <b>게임코드, 학번, 이름</b> 세 칸을 복사해 붙여 넣는다. 비밀번호 칸은 넣지 않는다.</p><textarea id="rost" rows="3" placeholder="K7Q2-M4XP	20315	홍길동"></textarea><div class="row" style="margin-top:8px"><button id="link">이름 보기</button><button id="unlink" ${linked?'':'disabled'}>지우기</button></div> <h3 style="margin-top:16px">닉네임 승인</h3><p class="sm mut">서버 연결은 다음 단계에서 만든다. 지금은 학생이 고른 이름 대신 자동 닉네임(별 이름-숫자)이 쓰인다.</p>
+ <div class="card"><h3>명단 연결 (이 화면에서만)</h3><p class="sm mut" style="margin:4px 0 8px">선생님 시트에서 <b>게임코드, 학번, 이름</b> 세 칸을 복사해 붙여 넣는다. 비밀번호 칸은 넣지 않는다.</p><textarea id="rost" rows="3" placeholder="K7Q2-M4XP	20315	홍길동"></textarea><div class="row" style="margin-top:8px"><button id="link">이름 보기</button><button id="unlink" ${linked?'':'disabled'}>지우기</button></div> ${nickPanel(ros)}
 </div></div> <div class="card" style="margin-top:16px"><h3>개인정보는 어디에 있나</h3><div class="grid3" style="margin-top:8px"><div><b>게임 서버(Firebase)</b><p class="sm mut" style="margin:4px 0 0">게임 코드, 반, 닉네임, 답안, 게임 기록. 이름과 학번은 없다. 비밀번호는 Firebase 인증이 따로 보관한다.</p></div><div><b>선생님 시트(교육청 Workspace)</b><p class="sm mut" style="margin:4px 0 0">게임 코드 ↔ 학번·이름 명단. 내보낸 답안도 이 시트에서 코드로 이름을 붙인다.</p></div><div><b>이 화면</b><p class="sm mut" style="margin:4px 0 0">명단을 붙여 넣으면 이름을 화면에만 잠시 보여 준다. 서버와 브라우저 저장소에 남지 않고, 새로 고치면 사라진다.</p></div></div></div>
 `:''}
  ${T.tab==='records'?`<div class="card" style="margin-top:16px"><h3>답안·세특 근거 내보내기 · ${esc(T.cls)}</h3><p class="sm">복사한 뒤 선생님 시트의 새 탭 A1 칸에 붙여 넣으면 칸이 나뉘어 들어간다.</p>
@@ -631,7 +704,7 @@ function vTeacher(){if(ROLE!=='teacher'){location.hash='lobby';return}const link
  ${T.tab==='workshop'?'<div id="ws" style="margin-top:16px"></div>':''}</section>`;
  bindGrader();const $$=id=>$(id)||{};
  document.querySelectorAll('[data-tt]').forEach(x=>x.onclick=()=>{T.tab=x.dataset.tt;render()});
- $$('lo2').onclick=logout;$$('cls').onchange=()=>{T.cls=$('cls').value;T.ros=null;T.rev=[];T.gr=[];T.ex='';T.note='';T.open={};loadClass()};$$('rl').onclick=loadClass;
+ $$('lo2').onclick=logout;bindNickPanel(ros);$$('cls').onchange=()=>{T.cls=$('cls').value;T.ros=null;T.rev=[];T.gr=[];T.ex='';T.note='';T.open={};loadClass()};$$('rl').onclick=loadClass;
  const gv=$('give');if(gv)gv.onclick=async()=>{const r=ros[+$('gw').value],k=$('gi').value,why=$('gr').value.trim();if(!why)return toast('지급 사유를 한 줄 적어 주세요');gv.disabled=true;try{await giveItem(r,k,why);toast(r.code+'에게 '+ITEMS[k]+' 지급');loadClass()}catch(e){toast('지급 실패: '+(e.code||e.message));gv.disabled=false}};
  document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await reviewOk(b.dataset.ok);toast('서술형 확인 · +'+XP.reportOk+' XP');loadClass()}catch(e){toast('실패: '+(e.code||e.message));b.disabled=false}});
  document.querySelectorAll('[data-op]').forEach(b=>b.onclick=async()=>{const id=b.dataset.op,v=!T.open[id];b.disabled=true;try{await setOpen([id],v);T.open[id]=v;toast(v?'열었다':'닫았다');render()}catch(e){toast('실패: '+(e.code||e.message));b.disabled=false}});
@@ -1057,7 +1130,7 @@ function vLobby(){const ni=nextPlace(),np=PLACES[ni],att=S.daily.d===today()&&S.
  <section class="band" style="padding-top:8px">${lesson()}</section>`;
  $('play').onclick=()=>{psel=ni;location.hash='stars'};
  document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.go});
- const a=$('lAtt');a.onclick=()=>{if(S.daily.d!==today())S.daily={d:today(),x:0,att:0};S.daily.att=1;S.mats++;S.gold+=5;save();toast('출석 상자: 재료 1개 · 골드 5');render()};
+ const a=$('lAtt');a.onclick=()=>{if(ROLE==='student')return ecoAct('att',{},'출석 보상 요청');if(S.daily.d!==today())S.daily={d:today(),x:0,att:0};S.daily.att=1;S.mats++;S.gold+=5;save();toast('출석 상자: 재료 1개 · 골드 5');render()};
  const la=$('att');if(la)la.onclick=a.onclick}
 /* ---- 과학 개념 카드팩: 수집·복습용 (악세사리 뽑기와 별개) ----
    카드 내용은 교과서 『과학 2』 Ⅷ 별과 우주(280~305쪽)와 성취기준 [9과15-01~04] 범위 안에서만 만든다 */
@@ -1143,7 +1216,7 @@ function cardBack(k){return`<div class="cb r-${k.r}"><b>${esc(k.n)}</b><p>${esc(
 const owned=()=>CARDS.filter(k=>S.cards[k.id]);
 // 서버 자리: 팩 확률·천장·중복 전환은 서버에서 정한다
 function rollRar(){let x=Math.random()*100;for(const r of RAR){x-=PACK.odds[r];if(x<0)return r}return'일반'}
-function openPack(){if(S.packs<1)return null;S.packs--;S.pity++;let res=[];for(let i=0;i<PACK.size;i++){let r=rollRar();if(i===PACK.size-1&&S.pity>=PACK.pity&&!res.some(x=>x.r==='전설'))r='전설';res.push(pick(CARDS.filter(k=>k.r===r)))}
+function openPack(){if(ROLE==='student')return openPackS();if(S.packs<1)return null;S.packs--;S.pity++;let res=[];for(let i=0;i<PACK.size;i++){let r=rollRar();if(i===PACK.size-1&&S.pity>=PACK.pity&&!res.some(x=>x.r==='전설'))r='전설';res.push(pick(CARDS.filter(k=>k.r===r)))}
  if(res.some(k=>k.r==='전설'))S.pity=0;
  const out=res.map(k=>{const isNew=!S.cards[k.id];S.cards[k.id]=(S.cards[k.id]||0)+1;let conv=null;if(!isNew){conv=DUP[k.r];S.gold+=conv.g;S.mats+=conv.m}return{k,isNew,conv}});
  let done=false;if(!S.set8&&owned().length===CARDS.length){S.set8=1;done=true}
@@ -1165,7 +1238,7 @@ function dexPanel(){const have=owned().length;
  return`<div class="card"><div class="row" style="justify-content:space-between"><h3>도감 · 별과 우주 ${have}/${CARDS.length}</h3>${S.set8?'<span class="tag m">완성 · 별빛 감별사</span>':`<span class="sm mut">완성 보상: 칭호 「별빛 감별사」 + 금테 프로필</span>`}</div>
  <div class="bar" style="width:100%;margin:10px 0"><i style="width:${have/CARDS.length*100}%"></i></div>
  ${[[1,'1. 별'],[2,'2. 우주']].map(([n,t])=>{const L=CARDS.filter(k=>k.set===n);return`<p class="sm" style="margin:${n===1?'0':'14px'} 0 8px"><b>${t}</b> <span class="mut">${L.filter(k=>S.cards[k.id]).length}/${L.length}</span></p><div class="dex">${L.map(k=>S.cards[k.id]?`<button class="mini" data-card="${k.id}">${cardFront(k,1)}${S.cards[k.id]>1?`<span class="badge">${S.cards[k.id]}</span>`:''}</button>`:`<div class="lockc r-${k.r}"><span>?</span><small>${k.r}</small></div>`).join('')}</div>`}).join('')}</div></div>`}
-function bindPack(){const o=$('openP');if(o)o.onclick=showPack;const b=$('buyP');if(b)b.onclick=()=>{if(S.packDay.d!==today())S.packDay={d:today(),n:0};if(S.gold<PACK.price||S.packDay.n>=PACK.dayMax)return;S.gold-=PACK.price;S.packDay.n++;S.packs++;save();toast('카드팩 1개를 샀어요');render()};
+function bindPack(){const o=$('openP');if(o)o.onclick=showPack;const b=$('buyP');if(b)b.onclick=()=>{if(ROLE==='student')return ecoAct('shop-pack',{},'카드팩 구매 요청');if(S.packDay.d!==today())S.packDay={d:today(),n:0};if(S.gold<PACK.price||S.packDay.n>=PACK.dayMax)return;S.gold-=PACK.price;S.packDay.n++;S.packs++;save();toast('카드팩 1개를 샀어요');render()};
  document.querySelectorAll('[data-card]').forEach(b=>b.onclick=()=>showCard(b.dataset.card))}
 /* ================= 6. 라우팅 ================= */
 function render(){document.body.classList.toggle('lite',view==='teacher');if(S.daily.d!==today())S.daily={d:today(),x:0,att:0};chrome();
