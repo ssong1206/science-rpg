@@ -234,7 +234,7 @@ const FB_V='13.4.0';
 const FB_CFG={apiKey:"AIzaSyC0fGKzJAnJjal7T6cKE9j3fIlPmCEuI5Q",authDomain:"science-rpg.firebaseapp.com",projectId:"science-rpg",storageBucket:"science-rpg.firebasestorage.app",messagingSenderId:"894959065511",appId:"1:894959065511:web:6ba8d59c10d04323c07e82"};
 const MAIL='@science-rpg.firebaseapp.com'; // 게임 코드로 만드는 로그인용 주소(실제 메일은 가지 않음)
 const normCode=c=>{const t=String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');return t.length===8?t.slice(0,4)+'-'+t.slice(4):''};
-const codeMail=c=>normCode(c).toLowerCase()+MAIL;
+const codeMail=(c,r)=>normCode(c).toLowerCase()+(r?'.r'+r:'')+MAIL; // r: 비밀번호 초기화 횟수(초기화 때마다 새 로그인 주소)
 let F=null,ME=null,ROLE=null,P=null,KEYS=null,WAIT={},offs=[],started=false,MONQ={},ISS_AUTH=null;
 async function loadFB(){if(F)return F;const b='https://www.gstatic.com/firebasejs/'+FB_V+'/';
  const [a,au,fs]=await Promise.all([import(b+'firebase-app.js'),import(b+'firebase-auth.js'),import(b+'firebase-firestore.js')]);
@@ -249,7 +249,7 @@ const normP=p=>{const o=Object.assign(PROG0(),p||{});o.rw=Object.assign({gold:0,
 const AUTO=['베가','리겔','시리우스','알타이르','데네브','카펠라','스피카','폴룩스','레굴루스','미라','미모사','두베','카스토르','안타레스'];
 function blank(pl){return fix({me:{code:pl.code,nick:pl.nick||pl.autoNick,autoNick:pl.autoNick,cls:pl.cls,guild:pl.guild},gold:0,nickT:{bought:0,have:0},nickSet:0,nickReq:null,ban:[],xp:0,stat:{},unit:{},m:{},clear:{},tries:{},items:[],dex:[],mats:0,wrong:[],log:[],daily:{d:'',x:0,att:0},grants:[],pending:[],bossOpen:0,role:'딜러',job:'',cards:{},packs:1,claim:{gold:0,packs:0,items:0}})}
 const Cloud={t:null,
- data(){const o={};CLIENT.forEach(k=>{if(S[k]!==undefined)o[k]=S[k]});o.log=(S.log||[]).slice(0,20).map(r=>({questId:String(r.questId),submittedAt:String(r.submittedAt||'')}));return JSON.parse(JSON.stringify(o))},
+ data(){const o={};CLIENT.forEach(k=>{if(S[k]!==undefined)o[k]=S[k]});o.log=(S.log||[]).slice(0,20).map(r=>({questId:String(r.questId),submittedAt:String(r.submittedAt||'')}));const j=JSON.parse(JSON.stringify(o));j.seen=F.serverTimestamp();return j},
  save(){clearTimeout(this.t);this.t=setTimeout(()=>this.flush(),2500)},
  flush(){clearTimeout(this.t);this.t=null;if(ROLE!=='student'||!S)return Promise.resolve();try{return F.setDoc(D('saves',ME.uid),this.data()).catch(e=>console.warn('save',e))}catch(e){console.warn('save',e);return Promise.resolve()}},
  apply(p){P=normP(p);const before=S.xp||0;
@@ -316,6 +316,7 @@ async function boot(){gateWait('게임 서버에 연결하는 중…');
  $('gSwap').onclick=()=>{G.teacher=!G.teacher;gateShow()};
  $('gForm').onsubmit=async e=>{e.preventDefault();const pw=$('gPw').value;let mail;$('gErr').textContent='';
   if(G.teacher)mail=$('gMail').value.trim();else{const c=normCode($('gCode').value);if(!c){$('gErr').textContent='게임 코드는 영어·숫자 8자예요 (예: K7Q2-M4XP)';return}mail=codeMail(c)}
+  if(!G.teacher){try{const cd=await F.getDoc(D('codes',normCode($('gCode').value)));if(cd.exists()&&cd.data().r)mail=codeMail($('gCode').value,cd.data().r)}catch(e){}}
   if(!mail||!pw){$('gErr').textContent='빈칸을 모두 채워 주세요';return}
   const go=$('gGo');go.disabled=true;go.textContent='확인 중…';
   try{await F.setPersistence(F.auth,G.teacher?F.browserLocalPersistence:F.browserSessionPersistence);await F.signInWithEmailAndPassword(F.auth,mail,pw);$('gPw').value=''}
@@ -329,11 +330,11 @@ async function enter(u){gateWait('기록을 불러오는 중…');try{
   const pr=await F.getDoc(D('progress',u.uid));Cloud.apply(pr.exists()?pr.data():null);
   offs.push(F.onSnapshot(D('progress',u.uid),d=>{if(!S)return;const r=Cloud.apply(d.exists()?d.data():null);if(!started)return;if(r.gain>0)toast('채점 반영 · +'+r.gain+' XP'+(r.got.length?' · '+r.got.join(', '):''));else if(r.got.length)toast('보상 도착: '+r.got.join(', '));if(view==='boss')chrome();else render()},e=>console.warn(e)));
   offs.push(F.onSnapshot(D('players',u.uid),d=>{if(!S||!d.exists())return;const x=d.data();S.me.nick=x.nick||S.me.nick;S.me.guild=x.guild||S.me.guild;if(started)chrome()},e=>console.warn(e)));
-  offs.push(F.onSnapshot(D('config','game'),d=>{if(!S)return;S.bossOpen=d.exists()&&d.data().bossOpen?1:0;if(started&&view!=='boss')render()},()=>{}));
-  psel=nextPlace();started=true;$('gate').hidden=true;if(location.hash==='#teacher')location.hash='lobby';route2();return}
+  offs.push(F.onSnapshot(D('classes',S.me.cls),d=>{if(!S)return;S.open=d.exists()&&d.data().open||{};if(started&&view!=='boss')render()},e=>console.warn(e)));
+  try{const cd=await F.getDoc(D('classes',S.me.cls));S.open=cd.exists()&&cd.data().open||{}}catch(e){S.open={}}Cloud.save();psel=nextPlace();started=true;$('gate').hidden=true;if(location.hash==='#teacher')location.hash='lobby';route2();return}
  let tea=false;try{await F.getDoc(D('config','teacher'));tea=true}catch(e){}
  if(tea){ME=u;ROLE='teacher';S=fix(fresh());S.me.nick='선생님(체험)';started=true;$('gate').hidden=true;
-  try{const cg=await F.getDoc(D('config','game'));T.bossOpen=cg.exists()&&!!cg.data().bossOpen}catch(e){}
+  try{const cb=await F.getDoc(D('config','backup'));T.backupAt=cb.exists()?cb.data().at||'':''}catch(e){}
   if(location.hash!=='#teacher')location.hash='teacher';else route2();Grader.start();loadClass();return}
  await F.signOut(F.auth);gateShow('등록되지 않은 계정이에요. 선생님께 게임 코드를 확인해 주세요.')}
  catch(e){console.warn(e);gateShow('기록을 불러오지 못했어요 ('+(e.code||e.message)+'). 새로 고쳐 다시 해 주세요.')}}
@@ -367,13 +368,13 @@ function vMap(){const w=WORLD[cont];const nodes=w.units.map((u,i)=>({t:u[0],s:ST
  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{cont=+b.dataset.c;wsel=cont===1?7:0;render()});
  const att=$('att');if(att)att.onclick=()=>{if(S.daily.d!==today())S.daily={d:today(),x:0,att:0};S.daily.att=1;S.mats++;S.gold+=5;save();toast('출석 보상: 사냥 재료 1개 · 골드 5');render()};
  const n=w.units.length;route($('rt'),nodes,zig(n,9,91),vzig(n),wsel,i=>{wsel=i;vMap()})}
-const pState=(p,i)=>{if(S.clear[p.id])return'done';if(p.boss){if(p.id==='8-1-B')return(S.clear['8-1-03']||S.bossOpen)?'open':'lock';return'lock'}const prev=PLACES[i-1];if(i===0||S.clear[prev.id]||(p.id==='8-2-01'&&S.clear['8-1-B']))return p.a===1?'open':'lock';return'lock'};
+const pState=(p,i)=>{if(S.clear[p.id])return'done';if(ROLE==='teacher')return'open';return S.open&&S.open[p.id]?'open':'lock'}; // 장소는 선생님이 학급별로 연다(교사 모드 > 장소 열기)
 function vStars(){const nodes=PLACES.map((p,i)=>({t:p.n,s:p.boss?p.qn:p.s,ic:p.boss?'보스':i<4?i+1:i-3,st:pState(p,i),boss:p.boss}));const p=PLACES[psel],st=nodes[psel].st,bank=BANK[p.id]||[];
  const wrong=S.wrong.filter(w=>w.p===p.id).length;
  $('view').innerHTML=`<section class="band"><div class="row" style="justify-content:space-between"><div><span class="tag">2학년 Ⅷ</span> <span class="tag b">지구력</span><h1 style="margin-top:8px">별과 우주</h1></div><div class="sm mut">1. 별 → 별빛 관측소 · 2. 우주 → 은하 항로 · 최종 → 우주의 끝</div></div>
  <div class="route" id="rt" style="margin-top:16px"></div>
  <div class="grid2" style="margin-top:20px"><div class="card">
- <div class="row"><span class="tag ${p.boss?'r':'b'}">${esc(p.s)}</span>${p.std?`<span class="tag">[${p.std}]</span>`:''}${st==='done'?'<span class="tag m">클리어</span>':st==='lock'?'<span class="tag">잠김</span>':''}</div>
+ <div class="row"><span class="tag ${p.boss?'r':'b'}">${esc(p.s)}</span>${p.std?`<span class="tag">[${p.std}]</span>`:''}${st==='done'?'<span class="tag m">클리어</span>':st==='lock'?'<span class="tag">잠김 · 선생님이 열어 줘요</span>':''}</div>
  <h2 style="margin:10px 0 4px">${esc(p.n)}</h2><p class="mut" style="margin:0 0 14px">${p.boss?'보스전':'메인 퀘스트'}: <b style="color:var(--ink)">${esc(p.qn)}</b></p>
  ${p.boss?bossPanel(p,st):placePanel(p,st,bank,wrong)}</div>
  <div class="card"><h3>오늘 이 장소에서</h3>${p.boss?'<p class="sm">반 전체가 함께 보스 HP를 깎는다. 역할마다 풀 문제가 다르다.</p><ul class="sm"><li>딜러: 개념 문제로 데미지</li><li>탱커: 오개념 함정 막기</li><li>디버퍼: 별 자료표 해석으로 방어력 낮추기</li><li>서포터: 친구에게 힌트를 써 주고 팀 회복</li></ul>':`<p class="sm">1) 메인 퀘스트 활동지를 풀어 80% 이상이면 클리어.<br>2) 남는 시간에 몬스터 사냥(하루 추가 XP ${XP.cap} 상한).<br>3) 틀린 문제는 오답의 샘에서 다시 풀면 회복 물약.</p>`}
@@ -530,10 +531,16 @@ const placeOf=q=>PLACES.find(p=>String(q).startsWith(p.id));
 const kindOf=q=>/-exp$/.test(q)?'보고서':/-mon$/.test(q)?'몬스터':/-B$|-F$/.test(q)?'보스전':q==='item-use'?'아이템 사용':MAIN[q]?'메인 퀘스트':'기타';
 function copyText(t,el){const ok=()=>toast('복사됨. 시트의 A1 칸에 붙여 넣으세요'),no=()=>{if(el){el.focus();el.select()}toast('자동 복사가 막혔다. 선택된 글을 Ctrl+C로 복사하세요')};try{navigator.clipboard.writeText(t).then(ok,no)}catch(e){no()}}
 /* ---- 교사 모드 (실제 서버 자료) ---- */
-const T={cls:'2-1',ros:null,rev:[],gr:[],busy:0,issued:[],issMsg:'',bossOpen:false,ex:''};
+const CLASSES=['2-1','2-2','2-3','2-4','2-5','2-6','2-7'];
+const T={cls:'2-1',ros:null,rev:[],gr:[],busy:0,issued:[],issMsg:'',ex:'',open:{},backupAt:'',note:'',delMsg:''};
+window.addEventListener('beforeunload',e=>{if(T.issued.some(r=>r.done&&!r.copied)){e.preventDefault();e.returnValue=''}});
+const newPw=()=>{const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',b=new Uint32Array(8);crypto.getRandomValues(b);return Array.from(b,x=>A[x%A.length]).join('')};
+function issuer(){const a2=F.getApps().find(x=>x.name==='issuer')||F.initializeApp(FB_CFG,'issuer');if(!ISS_AUTH){ISS_AUTH=F.initializeAuth(a2,{persistence:F.inMemoryPersistence});if(window.FB_EMU)F.connectAuthEmulator(ISS_AUTH,'http://127.0.0.1:9099',{disableWarnings:true})}return ISS_AUTH}
+const ago=ts=>{if(!ts||!ts.toDate)return'';const d=ts.toDate(),m=Math.round((Date.now()-d)/60000);return m<1?'방금':m<60?m+'분 전':m<1440?Math.round(m/60)+'시간 전':dayOf(d)};
 async function loadClass(){T.busy=1;if(view==='teacher')render();try{
  const ps=await F.getDocs(F.query(COL('players'),F.where('cls','==',T.cls)));
- T.ros=(await Promise.all(ps.docs.map(async d=>{const pr=await F.getDoc(D('progress',d.id));return Object.assign({uid:d.id},d.data(),{p:normP(pr.exists()?pr.data():null)})}))).sort((a,b)=>a.code.localeCompare(b.code));
+ T.ros=(await Promise.all(ps.docs.map(async d=>{const [pr,sv]=await Promise.all([F.getDoc(D('progress',d.id)),F.getDoc(D('saves',d.id))]);return Object.assign({uid:d.id},d.data(),{p:normP(pr.exists()?pr.data():null),seen:sv.exists()?sv.data().seen:null})}))).sort((a,b)=>a.code.localeCompare(b.code));
+ const cd=await F.getDoc(D('classes',T.cls));T.open=cd.exists()&&cd.data().open||{};
  const rv=await F.getDocs(F.query(COL('submissions'),F.where('needsReview','==',true)));T.rev=rv.docs.map(d=>Object.assign({id:d.id},d.data())).filter(x=>x.cls===T.cls);
  const g=await F.getDocs(F.query(COL('grants'),F.where('cls','==',T.cls)));T.gr=g.docs.map(d=>d.data()).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
 }catch(e){toast('불러오기 실패: '+(e.code||e.message))}T.busy=0;if(view==='teacher')render()}
@@ -543,17 +550,17 @@ function graderHTML(){const k=KEYS?Object.keys(KEYS).length:0;return`<div class=
  <p class="sm mut">채점한 답안 ${Grader.n}건 · 대기 ${Grader.q.length}건 · 정답표 ${k}개 퀘스트${Grader.last?' · '+esc(Grader.last):''}</p>
  <div class="row"><button id="gOn">${Grader.on?'채점기 끄기':'채점기 켜기'}</button><label class="sm" for="keyF">정답표 파일 올리기</label><input type="file" id="keyF" accept=".json,application/json" style="width:auto;min-height:0;flex:1 1 180px"></div>${k?'':'<p class="sm no" style="margin:8px 0 0">아직 정답표가 없다. teacher-only 폴더의 answer-keys.json을 올려 주세요. 올리기 전에 낸 메인 퀘스트 답안은 기다렸다가 채점된다.</p>'}`}
 function bindGrader(){const b=$('gOn');if(b)b.onclick=()=>Grader.on?Grader.stop():Grader.start();const f=$('keyF');if(f)f.onchange=()=>{if(f.files[0])uploadKeys(f.files[0])}}
-function newCodes(cls,n){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=k=>{const b=new Uint32Array(k);crypto.getRandomValues(b);return Array.from(b,x=>A[x%A.length]).join('')};
+function newCodes(cls,n){ // n명분 코드
+const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=k=>{const b=new Uint32Array(k);crypto.getRandomValues(b);return Array.from(b,x=>A[x%A.length]).join('')};
  return Array.from({length:n},()=>({code:r(4)+'-'+r(4),cls,pw:r(8),done:0,err:''}))}
 const issuedTSV=()=>['게임코드\t반\t초기비밀번호\t학번\t이름'].concat(T.issued.filter(r=>r.done).map(r=>[r.code,r.cls,r.pw,'',''].join('\t'))).join('\n');
-async function createAccounts(){const rows=T.issued.filter(r=>!r.done);if(!rows.length)return;
- const a2=F.getApps().find(x=>x.name==='issuer')||F.initializeApp(FB_CFG,'issuer');if(!ISS_AUTH){ISS_AUTH=F.initializeAuth(a2,{persistence:F.inMemoryPersistence});if(window.FB_EMU)F.connectAuthEmulator(ISS_AUTH,'http://127.0.0.1:9099',{disableWarnings:true})}
+async function createAccounts(){const rows=T.issued.filter(r=>!r.done);if(!rows.length)return;issuer();
  let i=0;for(const r of rows){i++;T.issMsg=`계정 만드는 중 ${i}/${rows.length}…`;const m=$('issM');if(m)m.textContent=T.issMsg;
   try{if(!r.uid){const cr=await F.createUserWithEmailAndPassword(ISS_AUTH,codeMail(r.code),r.pw);r.uid=cr.user.uid;await F.signOut(ISS_AUTH)}
    const auto=pick(AUTO)+'-'+(10+Math.floor(Math.random()*90)),guild=GUILDS[Math.floor(Math.random()*GUILDS.length)];
    await F.setDoc(D('players',r.uid),{code:r.code,cls:r.cls,nick:auto,autoNick:auto,guild,createdAt:F.serverTimestamp()});
    await F.setDoc(D('progress',r.uid),PROG0());r.done=1;r.err=''}
-  catch(e){r.err=e.code||e.message;if(/too-many-requests|network/.test(r.err)){T.issMsg='잠시 막혔어요('+r.err+'). 몇 분 뒤 다시 누르면 남은 계정부터 이어서 만든다.';render();return}}}
+  catch(e){r.err=e.code||e.message;if(/too-many-requests|network/.test(r.err)){T.issMsg='한 시간에 만들 수 있는 수(약 100명)에 걸렸어요. 지금까지 만든 명단을 먼저 ③으로 복사해 두고, 한 시간 뒤 이 창에서 ②를 다시 누르면 남은 계정부터 이어서 만든다. (창을 닫으면 남은 코드는 새로 만들면 된다)';render();return}}}
  const bad=T.issued.filter(r=>!r.done).length;T.issMsg=bad?`${bad}명은 만들지 못했어요. 다시 누르면 이어서 만든다.`:'모두 만들었어요. 명단을 복사해 시트에 붙여 넣으세요.';loadClass()}
 async function giveItem(r,k,why){await F.runTransaction(F.db,async tx=>{const pref=D('progress',r.uid),ps=await tx.get(pref);const P=normP(ps.exists()?ps.data():null);P.rw.items.push({k,at:today(),why});XPN(P,XP.part,'inq',0,today());tx.set(pref,P)});
  await F.addDoc(COL('grants'),{uid:r.uid,code:r.code,cls:r.cls,at:today(),unit:'별과 우주',item:ITEMS[k],why,serverAt:F.serverTimestamp()})}
@@ -562,39 +569,70 @@ async function answersTSV(){const sn=await F.getDocs(F.query(COL('submissions'),
  const h=['게임코드','반','기록종류','퀘스트ID','소단원','성취기준','제출시각','점수','통과','답안'];
  return[h.join('\t')].concat(rows.map(r=>{const p=placeOf(r.questId);return[r.code,r.cls,kindOf(r.questId),r.questId,p?p.s:'',p&&p.std?p.std:'',stamp(r.submittedAt),r.score==null?'':r.score,r.ok==null?'':(r.ok?'O':'X'),r.answers].map(clean).join('\t')})).join('\n')}
 const notesTSV=()=>['날짜\t게임코드\t단원\t종류\t내용'].concat(T.gr.map(g=>[g.at,g.code,g.unit,g.item,g.why].map(clean).join('\t'))).join('\n');
+async function setOpen(ids,val,all){const cls=all?CLASSES:[T.cls];const b=F.writeBatch(F.db);cls.forEach(c=>{const o={};ids.forEach(id=>o[id]=val);b.set(D('classes',c),{open:o},{merge:true})});await b.commit()}
+async function resetPw(r){const cd=await F.getDoc(D('codes',r.code));const n=(cd.exists()&&cd.data().r||0)+1,pw=newPw(),au=issuer();
+ const cr=await F.createUserWithEmailAndPassword(au,codeMail(r.code,n),pw);const nu=cr.user.uid;await F.signOut(au);
+ const got=await Promise.all(['players','progress','saves'].map(c=>F.getDoc(D(c,r.uid))));const b=F.writeBatch(F.db);
+ got.forEach((d,i)=>{const c=['players','progress','saves'][i];if(d.exists())b.set(D(c,nu),d.data());b.delete(D(c,r.uid))});b.set(D('codes',r.code),{r:n});await b.commit();return pw}
+async function delQuery(q){let n=0;for(;;){const sn=await F.getDocs(F.query(q,F.limit(400)));if(sn.empty)return n;const b=F.writeBatch(F.db);sn.docs.forEach(d=>b.delete(d.ref));await b.commit();n+=sn.size}}
+async function delStudent(r){const b=F.writeBatch(F.db);['players','progress','saves'].forEach(c=>b.delete(D(c,r.uid)));b.delete(D('codes',r.code));await b.commit();await delQuery(F.query(COL('submissions'),F.where('uid','==',r.uid)));await delQuery(F.query(COL('grants'),F.where('uid','==',r.uid)))}
+async function backupAll(){const out={app:'science-rpg',made:new Date().toISOString(),data:{}};
+ for(const c of ['players','progress','saves','submissions','grants','classes','codes','keys','config']){const sn=await F.getDocs(COL(c));out.data[c]={};sn.forEach(d=>{out.data[c][d.id]=d.data()})}
+ const txt=JSON.stringify(out,(k,v)=>v&&typeof v==='object'&&typeof v.toDate==='function'?v.toDate().toISOString():v);
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download='science-rpg-backup-'+today()+'.json';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);
+ await F.setDoc(D('config','backup'),{at:today()});T.backupAt=today();return Object.values(out.data).reduce((s,o)=>s+Object.keys(o).length,0)}
+async function yearEnd(grade){const cls=CLASSES.filter(c=>c.startsWith(grade+'-'));let n=0;
+ const ps=await F.getDocs(F.query(COL('players'),F.where('cls','in',cls)));
+ for(let i=0;i<ps.docs.length;i+=100){const b=F.writeBatch(F.db);ps.docs.slice(i,i+100).forEach(d=>{['players','progress','saves'].forEach(c=>b.delete(D(c,d.id)));b.delete(D('codes',d.data().code))});await b.commit()}
+ n+=ps.size;await delQuery(F.query(COL('submissions'),F.where('cls','in',cls)));await delQuery(F.query(COL('grants'),F.where('cls','in',cls)));
+ const b=F.writeBatch(F.db);cls.forEach(c=>b.delete(D('classes',c)));await b.commit();return n}
 function vTeacher(){if(ROLE!=='teacher'){location.hash='lobby';return}const linked=Object.keys(ROSTER).length,ros=T.ros||[];
  const done=r=>PLACES.filter(p=>r.p.clear[p.id]).length,revN=uid=>T.rev.filter(x=>x.uid===uid).length;
- $('view').innerHTML=`<section class="band"><div class="row" style="justify-content:space-between"><h1>교사 모드</h1><span class="row"><select id="cls" style="width:auto">${[1,2,3,4,5,6,7].map(c=>`<option value="2-${c}" ${T.cls==='2-'+c?'selected':''}>2학년 ${c}반</option>`).join('')}</select><button id="lo2">로그아웃</button></span></div>
+ $('view').innerHTML=`<section class="band"><div class="row" style="justify-content:space-between"><h1>교사 모드</h1><span class="row"><select id="cls" style="width:auto">${CLASSES.map(c=>`<option value="${c}" ${T.cls===c?'selected':''}>${c.replace('-','학년 ')}반</option>`).join('')}</select><button id="lo2">로그아웃</button></span></div>
  <p class="sm mut">${esc(ME.email||'')} 로 로그인함. 이 계정으로 게임 화면을 둘러보는 것은 체험용이라 기록되지 않는다.</p>
+ ${(()=>{const d=T.backupAt?Math.round((Date.now()-new Date(T.backupAt+'T00:00:00'))/864e5):null;return d===null||d>=7?`<div class="card" style="margin-top:12px;border-color:var(--red)"><div class="row" style="justify-content:space-between"><span><b>백업할 때가 됐어요.</b> <span class="sm mut">${d===null?'아직 한 번도 백업하지 않았다.':'마지막 백업 '+esc(T.backupAt)+' ('+d+'일 전)'}</span></span><button class="go" id="bk1">지금 백업 내려받기</button></div></div>`:''})()}
  <div class="card" style="margin-top:12px" id="grd">${graderHTML()}</div>
  <div class="card" style="margin-top:16px"><h3>개인정보는 어디에 있나</h3><div class="grid3" style="margin-top:8px"><div><b>게임 서버(Firebase)</b><p class="sm mut" style="margin:4px 0 0">게임 코드, 반, 닉네임, 답안, 게임 기록. 이름과 학번은 없다. 비밀번호는 Firebase 인증이 따로 보관한다.</p></div><div><b>선생님 시트(교육청 Workspace)</b><p class="sm mut" style="margin:4px 0 0">게임 코드 ↔ 학번·이름 명단. 내보낸 답안도 이 시트에서 코드로 이름을 붙인다.</p></div><div><b>이 화면</b><p class="sm mut" style="margin:4px 0 0">명단을 붙여 넣으면 이름을 화면에만 잠시 보여 준다. 서버와 브라우저 저장소에 남지 않고, 새로 고치면 사라진다.</p></div></div></div>
  <div class="grid2" style="margin-top:16px"><div class="card"><div class="row" style="justify-content:space-between"><h3>학급 현황 · ${esc(T.cls)}</h3><span class="row"><span class="tag ${linked?'m':''}">${linked?'명단 연결됨 '+linked+'명':'코드로 표시 중'}</span><button id="rl" ${T.busy?'disabled':''}>${T.busy?'불러오는 중…':'새로 고침'}</button></span></div>
- ${T.ros&&!ros.length?'<p class="sm mut">이 반에는 아직 계정이 없다. 오른쪽 아래 계정 발급에서 만든다.</p>':''}<div class="scroll"><table><tr><th>게임 코드</th><th>닉네임</th><th>${linked?'학번·이름':''}</th><th>Lv</th><th>XP</th><th>클리어</th><th>미확인 서술형</th></tr>${ros.map(r=>`<tr><td class="nw">${esc(r.code)}</td><td>${esc(r.nick||'')}</td><td>${esc(nameOf(r.code))}</td><td>${lvl(r.p.xp).L}</td><td class="nw">${r.p.xp}</td><td>${done(r)}/9</td><td>${revN(r.uid)?`<span class="no">${revN(r.uid)}</span>`:'0'}</td></tr>`).join('')}</table></div>
+ ${T.ros&&!ros.length?'<p class="sm mut">이 반에는 아직 계정이 없다. 오른쪽 아래 계정 발급에서 만든다.</p>':''}<div class="scroll"><table><tr><th>게임 코드</th><th>닉네임</th><th>${linked?'학번·이름':''}</th><th>Lv</th><th>XP</th><th>클리어</th><th>서술형</th><th>최근 접속</th><th></th></tr>${ros.map((r,i)=>`<tr><td class="nw">${esc(r.code)}</td><td>${esc(r.nick||'')}</td><td>${esc(nameOf(r.code))}</td><td>${lvl(r.p.xp).L}</td><td class="nw">${r.p.xp}</td><td>${done(r)}/9</td><td>${revN(r.uid)?`<span class="no">${revN(r.uid)}</span>`:'0'}</td><td class="nw sm ${r.seen?'':'no'}">${r.seen?esc(ago(r.seen)):'접속 없음'}</td><td class="nw"><button class="tbtn" data-rp="${i}">비번 초기화</button> <button class="tbtn" data-del="${i}">삭제</button></td></tr>`).join('')}</table></div>
+ ${T.note?`<div class="card sm" style="margin-top:10px;border-color:var(--gold)">${T.note}</div>`:''}
+ <p class="sm mut" style="margin:8px 0 0">'접속 없음'은 계정을 받고 한 번도 들어오지 않은 학생이다. 로그인이 안 된다는 학생은 게임 코드를 확인하고, 그래도 안 되면 비번 초기화로 새 비밀번호를 준다(게임 코드와 기록은 그대로).</p>
  <h3 style="margin-top:16px">보고서 서술형 확인</h3>${T.rev.length?T.rev.map(x=>{let a={};try{a=JSON.parse(x.answers)}catch(e){}return`<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row" style="justify-content:space-between"><span class="sm">${esc(x.code)}${nameOf(x.code)?' ('+esc(nameOf(x.code))+')':''} · ${esc(x.questId)} · ${esc(stamp(x.submittedAt))}</span><button data-ok="${esc(x.id)}">확인 +${XP.reportOk} XP</button></div><p class="sm mut" style="margin:4px 0 0">${esc(a.conclusion||x.answers.slice(0,200))}</p></div>`}).join(''):'<p class="sm mut">확인할 답안이 없다.</p>'}
- <div class="row" style="margin-top:14px"><button class="boss" id="bo">${T.bossOpen?'별 중단원 보스전 닫기':'별 중단원 보스전 열기'}</button><span class="sm mut">${T.bossOpen?'지금 모든 반에 열려 있다':'형성평가를 통과하지 않은 학생에게도 열어 준다'}</span></div>
+ <h3 style="margin-top:16px">장소 열기 · ${esc(T.cls)}</h3><p class="sm mut" style="margin:4px 0 8px">학생은 선생님이 연 장소에만 들어갈 수 있다. 수업 진도에 맞춰 하나씩 연다. 한 번 클리어한 장소는 닫아도 기록이 남는다.</p>
+ <table>${PLACES.map(p=>`<tr><td><b>${esc(p.n)}</b> <span class="sm mut">${esc(p.s)}</span></td><td style="text-align:right" class="nw"><span class="tag ${T.open[p.id]?'m':''}">${T.open[p.id]?'열림':'닫힘'}</span> <button class="tbtn" data-op="${esc(p.id)}">${T.open[p.id]?'닫기':'열기'}</button></td></tr>`).join('')}</table>
+ <div class="row" style="margin-top:8px"><button id="opAll">이 반 설정을 2학년 모든 반에 똑같이</button></div>
  <h3 style="margin-top:16px">닉네임 승인</h3><p class="sm mut">서버 연결은 다음 단계에서 만든다. 지금은 학생이 고른 이름 대신 자동 닉네임(별 이름-숫자)이 쓰인다.</p>
  <h3 style="margin-top:18px">명단 연결 (이 화면에서만)</h3><p class="sm mut" style="margin:4px 0 8px">선생님 시트에서 <b>게임코드, 학번, 이름</b> 세 칸을 복사해 붙여 넣는다. 비밀번호 칸은 넣지 않는다.</p><textarea id="rost" rows="3" placeholder="K7Q2-M4XP	20315	홍길동"></textarea><div class="row" style="margin-top:8px"><button id="link">이름 보기</button><button id="unlink" ${linked?'':'disabled'}>지우기</button></div></div>
  <div class="card"><h3>질문·대답 아이템 지급</h3>${ros.length?`<label class="sm mut" for="gw">학생</label><select id="gw">${ros.map((r,i)=>`<option value="${i}">${esc(r.code)} ${esc(nameOf(r.code)||r.nick||'')}</option>`).join('')}</select><label class="sm mut" for="gi">아이템</label><select id="gi">${['hint','ext','tool','seat'].map(k=>`<option value="${k}">${ITEMS[k]}</option>`).join('')}</select><label class="sm mut" for="gr">지급 사유 한 줄 (세특 근거)</label><input id="gr" maxlength="120" placeholder="예: 겉보기 등급과 절대 등급 차이를 질문함"><p class="sm mut" style="margin:6px 0 0">사유에는 이름을 쓰지 않는다. 서버에는 게임 코드와 함께 저장된다.</p><button class="go" id="give" style="margin-top:10px;width:100%">지급 (+${XP.part} XP)</button>`:'<p class="sm mut">학급 계정이 있어야 지급할 수 있다.</p>'}
  <h3 style="margin-top:16px">세특 근거 기록</h3>${T.gr.length?`<div class="scroll"><table><tr><th>날짜</th><th>학생</th><th>내용</th></tr>${T.gr.slice(0,8).map(g=>`<tr><td class="nw">${esc(g.at)}</td><td class="nw">${esc(nameOf(g.code)||g.code)}</td><td>${esc(g.item)}: ${esc(g.why)}</td></tr>`).join('')}</table></div>`:'<p class="sm mut">아직 기록이 없다.</p>'}
- <h3 style="margin-top:18px">계정 발급 · ${esc(T.cls)}</h3><p class="sm mut" style="margin:4px 0 8px">① 인원수를 넣고 코드 만들기 → ② 서버에 계정 만들기 → ③ 명단 복사해 시트 '명단' 탭에 붙여 넣고 학번·이름 채우기. 비밀번호 칸은 학생에게 나눠 준 다음 지운다. 한 시간에 약 100명까지 만들 수 있어 한 번에 한 반씩 만든다.</p>
- <div class="row"><input id="cnt" type="number" min="1" max="35" value="28" style="width:6em" aria-label="인원수"><button id="iss">① 코드 만들기</button>${T.issued.length?`<button class="go" id="mk" ${T.issued.every(r=>r.done)?'disabled':''}>② 서버에 계정 만들기 (${T.issued.filter(r=>!r.done).length}명)</button>`:''}</div>
+ <h3 style="margin-top:18px">계정 발급 (여러 반 한꺼번에)</h3><p class="sm mut" style="margin:4px 0 8px">① 인원수를 넣고 코드 만들기 → ② 서버에 계정 만들기 → ③ 명단 복사해 시트 '명단' 탭에 붙여 넣고 학번·이름 채우기. 비밀번호 칸은 학생에게 나눠 준 다음 지운다. 한 시간에 약 100명까지 만들 수 있어, 100명이 넘으면 중간에 멈추고 한 시간 뒤 이어서 만든다.</p>
+ <div class="grid3" style="gap:8px">${CLASSES.map(c=>`<label class="sm" style="display:flex;align-items:center;gap:6px">${c}반<input class="bulk" data-c="${c}" type="number" min="0" max="35" placeholder="0" style="width:5em"></label>`).join('')}</div>
+ <div class="row" style="margin-top:8px"><button id="iss">① 코드 만들기</button>${T.issued.length?`<button class="go" id="mk" ${T.issued.every(r=>r.done)?'disabled':''}>② 서버에 계정 만들기 (${T.issued.filter(r=>!r.done).length}명)</button>`:''}</div>
  <p class="sm" id="issM" style="margin:8px 0 0">${esc(T.issMsg)}</p>
  ${T.issued.length?`<div class="scroll" style="max-height:220px;margin-top:8px"><table><tr><th>게임 코드</th><th>반</th><th>초기 비밀번호</th><th>상태</th></tr>${T.issued.map(r=>`<tr><td class="nw">${esc(r.code)}</td><td>${esc(r.cls)}</td><td class="nw">${esc(r.pw)}</td><td class="sm ${r.done?'ok':r.err?'no':'mut'}">${r.done?'만듦':r.err?esc(r.err):'대기'}</td></tr>`).join('')}</table></div><textarea id="issT" rows="3" readonly style="margin-top:8px;font-size:13px">${esc(issuedTSV())}</textarea><button id="issC" style="margin-top:8px" ${T.issued.some(r=>r.done)?'':'disabled'}>③ 만든 계정 명단 복사</button>`:''}</div></div>
  <div class="card" style="margin-top:16px"><h3>답안·세특 근거 내보내기 · ${esc(T.cls)}</h3><p class="sm">복사한 뒤 선생님 시트의 새 탭 A1 칸에 붙여 넣으면 칸이 나뉘어 들어간다.</p>
  <div class="row"><button class="go" id="exA">답안 기록 복사</button><button id="exN">세특 근거 복사 (${T.gr.length}건)</button></div>${T.ex?`<textarea id="exT" rows="3" readonly style="margin-top:8px;font-size:13px">${esc(T.ex)}</textarea>`:''}
  <p class="sm" style="margin:14px 0 4px"><b>시트에서 이름 붙이기</b> · 명단 탭(A 게임코드, B 반, C 초기비밀번호, D 학번, E 이름)이 있을 때 답안 탭의 빈 열에:</p><pre id="fx">학번: =XLOOKUP(A2, 명단!A:A, 명단!D:D, "")
 이름: =XLOOKUP(A2, 명단!A:A, 명단!E:E, "")</pre>
- <h3 style="margin-top:16px">활동지 결과 형식</h3><p class="sm">모든 HTML 활동지는 같은 형식으로 결과를 보낸다. 게임 코드와 반은 활동지가 보내지 않고, 로그인 정보로 붙는다.</p><pre id="spec">window.parent.postMessage({type:'sci-rpg:result', questId:'8-1-01-exp', answers:{...}, submittedAt:new Date().toISOString()}, '*')</pre><button id="cp">연결 규격 복사</button></div></section>`;
+ <h3 style="margin-top:16px">활동지 결과 형식</h3><p class="sm">모든 HTML 활동지는 같은 형식으로 결과를 보낸다. 게임 코드와 반은 활동지가 보내지 않고, 로그인 정보로 붙는다.</p><pre id="spec">window.parent.postMessage({type:'sci-rpg:result', questId:'8-1-01-exp', answers:{...}, submittedAt:new Date().toISOString()}, '*')</pre><button id="cp">연결 규격 복사</button></div>
+ <div class="grid2" style="margin-top:16px"><div class="card"><h3>백업</h3><p class="sm">서버의 모든 게임 기록(계정 정보, 답안, XP, 정답표)을 파일 하나로 내려받는다. <b>일주일에 한 번</b> 받아 교육청 구글 드라이브에 보관하세요. 이름·학번은 서버에 없으므로 파일에도 없다.</p><p class="sm mut">마지막 백업: ${T.backupAt?esc(T.backupAt):'없음'}</p><button class="go" id="bk2">전체 백업 내려받기</button></div>
+ <div class="card"><h3>학년 말 정리</h3><p class="sm">한 학년의 모든 계정·답안·기록을 서버에서 지운다. <b>되돌릴 수 없다.</b> 지우기 직전에 백업 파일이 자동으로 내려받아진다. 세특 근거와 답안은 먼저 반별로 시트에 내보내 두세요.</p>
+ <div class="row"><select id="yeG" style="width:auto"><option value="2">2학년</option></select><input id="yeC" placeholder="'2학년 삭제'라고 입력" style="flex:1 1 180px;width:auto"><button class="boss" id="yeGo">모두 지우기</button></div><p class="sm" id="yeM" style="margin:8px 0 0">${esc(T.delMsg)}</p></div></div></section>`;
  bindGrader();
- $('lo2').onclick=logout;$('cls').onchange=()=>{T.cls=$('cls').value;T.ros=null;T.rev=[];T.gr=[];T.issued=[];T.issMsg='';T.ex='';loadClass()};$('rl').onclick=loadClass;
+ $('lo2').onclick=logout;$('cls').onchange=()=>{T.cls=$('cls').value;T.ros=null;T.rev=[];T.gr=[];T.ex='';T.note='';T.open={};loadClass()};$('rl').onclick=loadClass;
  const gv=$('give');if(gv)gv.onclick=async()=>{const r=ros[+$('gw').value],k=$('gi').value,why=$('gr').value.trim();if(!why)return toast('지급 사유를 한 줄 적어 주세요');gv.disabled=true;try{await giveItem(r,k,why);toast(r.code+'에게 '+ITEMS[k]+' 지급');loadClass()}catch(e){toast('지급 실패: '+(e.code||e.message));gv.disabled=false}};
  document.querySelectorAll('[data-ok]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await reviewOk(b.dataset.ok);toast('서술형 확인 · +'+XP.reportOk+' XP');loadClass()}catch(e){toast('실패: '+(e.code||e.message));b.disabled=false}});
- $('bo').onclick=async()=>{try{await F.setDoc(D('config','game'),{bossOpen:!T.bossOpen},{merge:true});T.bossOpen=!T.bossOpen;toast(T.bossOpen?'보스전을 열었다':'보스전을 닫았다');render()}catch(e){toast('실패: '+(e.code||e.message))}};
+ document.querySelectorAll('[data-op]').forEach(b=>b.onclick=async()=>{const id=b.dataset.op,v=!T.open[id];b.disabled=true;try{await setOpen([id],v);T.open[id]=v;toast(v?'열었다':'닫았다');render()}catch(e){toast('실패: '+(e.code||e.message));b.disabled=false}});
+ $('opAll').onclick=async()=>{try{await setOpen(PLACES.map(p=>p.id),false,1);await setOpen(PLACES.filter(p=>T.open[p.id]).map(p=>p.id),true,1);toast('2학년 모든 반에 같은 설정을 적용했다')}catch(e){toast('실패: '+(e.code||e.message))}};
+ document.querySelectorAll('[data-rp]').forEach(b=>b.onclick=async()=>{const r=ros[+b.dataset.rp];b.disabled=true;b.textContent='만드는 중…';try{const pw=await resetPw(r);T.note=`<b>${esc(r.code)}</b>의 새 비밀번호: <b style="font-size:18px;letter-spacing:.08em">${esc(pw)}</b> · 학생에게 알려 주고, 시트의 초기 비밀번호 칸도 바꿔 두세요. 게임 코드와 기록은 그대로다.`;loadClass()}catch(e){toast('초기화 실패: '+(e.code||e.message));b.disabled=false;b.textContent='비번 초기화'}});
+ document.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{const r=ros[+b.dataset.del];if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='한 번 더 누르면 삭제';return}b.disabled=true;try{await delStudent(r);T.note=`<b>${esc(r.code)}</b> 계정의 기록을 모두 지웠다. 이 코드로는 더 이상 들어올 수 없다.`;loadClass()}catch(e){toast('삭제 실패: '+(e.code||e.message));b.disabled=false}});
+ [$('bk1'),$('bk2')].forEach(b=>{if(b)b.onclick=async()=>{b.disabled=true;b.textContent='모으는 중…';try{const n=await backupAll();toast('백업 파일을 내려받았다 ('+n+'개 기록)');render()}catch(e){toast('백업 실패: '+(e.code||e.message));b.disabled=false}}});
+ $('yeGo').onclick=async()=>{const g=$('yeG').value;if($('yeC').value.replace(/\s/g,'')!==g+'학년삭제')return toast("확인 칸에 '"+g+"학년 삭제'라고 입력해 주세요");const b=$('yeGo');b.disabled=true;try{T.delMsg='백업 받는 중…';$('yeM').textContent=T.delMsg;await backupAll();T.delMsg='지우는 중…';$('yeM').textContent=T.delMsg;const n=await yearEnd(g);T.delMsg=g+'학년 학생 '+n+'명의 기록을 지웠다. 마지막으로 Firebase 콘솔 Authentication에서 로그인 계정도 지워 주세요.';T.ros=null;loadClass()}catch(e){T.delMsg='중간에 실패: '+(e.code||e.message)+'. 다시 누르면 남은 것부터 지운다.';render()}};
  $('link').onclick=()=>{const m={};$('rost').value.split(/\r?\n/).forEach(l=>{const p=l.split(/\t|,/).map(x=>x.trim());if(p.length>=3&&/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(p[0]))m[p[0]]={sn:p[1],name:p[2]}});const n=Object.keys(m).length;if(!n)return toast('게임코드, 학번, 이름 순서의 줄을 찾지 못했다');ROSTER=m;toast(n+'명 이름을 화면에만 표시');render()};
  $('unlink').onclick=()=>{ROSTER={};render()};
- $('iss').onclick=()=>{if(T.issued.some(r=>!r.done)&&!T.issued.every(r=>!r.done))return toast('만들던 계정을 먼저 끝내 주세요');const n=Math.max(1,Math.min(35,+$('cnt').value||28));T.issued=newCodes(T.cls,n);T.issMsg='아직 서버에 만들지 않았다. ②를 눌러 주세요.';render()};
+ $('iss').onclick=()=>{if(T.issued.some(r=>r.done&&!r.copied))return toast('만든 계정 명단을 먼저 ③으로 복사해 주세요');const rows=[];document.querySelectorAll('.bulk').forEach(i=>{const n=Math.max(0,Math.min(35,+i.value||0));if(n)rows.push(...newCodes(i.dataset.c,n))});if(!rows.length)return toast('반별 인원수를 넣어 주세요');T.issued=rows;T.issMsg='아직 서버에 만들지 않았다. ②를 눌러 주세요.';render()};
  const mk=$('mk');if(mk)mk.onclick=()=>{mk.disabled=true;$('iss').disabled=true;createAccounts()};
- const ic=$('issC');if(ic)ic.onclick=()=>copyText(issuedTSV(),$('issT'));
+ const ic=$('issC');if(ic)ic.onclick=()=>{T.issued.forEach(r=>{if(r.done)r.copied=1});copyText(issuedTSV(),$('issT'))};
  $('exA').onclick=async()=>{try{T.ex=await answersTSV();render();copyText(T.ex,$('exT'))}catch(e){toast('불러오기 실패: '+(e.code||e.message))}};
  $('exN').onclick=()=>{T.ex=notesTSV();render();copyText(T.ex,$('exT'))};
  $('cp').onclick=()=>copyText($('spec').textContent)}
