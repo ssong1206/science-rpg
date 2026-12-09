@@ -85,6 +85,13 @@ nav.tabbar b{font-weight:500}
 .opts button.pick{border-color:var(--blue);background:rgba(142,230,255,.14);color:#fff}
 .ok{color:var(--mint)}.no{color:#f0a3b2}
 .ord{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+/* 그림·표, 근거 빈칸 (8판) */
+.fig{margin:10px 0 0;padding:0}.fig img.figi{display:block;max-width:100%;max-height:340px;margin:0 auto;border-radius:8px;background:#fff}.fig figcaption{margin-top:4px;text-align:center}
+table.figt{border-collapse:collapse;margin:6px auto 0;min-width:60%;width:auto}table.figt th,table.figt td{border:1px solid rgba(232,204,140,.38);padding:6px 10px;text-align:center}table.figt th{background:rgba(232,204,140,.12)}
+.evs{line-height:2.5;margin-top:10px}.evb{display:inline-flex;align-items:center;min-width:110px;min-height:42px;margin:2px 4px;padding:4px 12px;border:2px dashed var(--blue);border-radius:10px;background:rgba(142,230,255,.06);vertical-align:middle;color:var(--ink);line-height:1.3;text-align:left;width:auto}
+.evb.full{border-style:solid;background:rgba(142,230,255,.16);color:#fff}.evb.sel,.evb.over{box-shadow:0 0 0 3px rgba(142,230,255,.5);border-color:#fff}
+.evc{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.evk{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;width:auto}.evk:disabled{opacity:.3}
+.evg{position:fixed;z-index:9999;pointer-events:none;transform:translate(-50%,-60%);opacity:.92;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 .sheet{position:fixed;inset:0;z-index:40;background:rgba(5,6,20,.78);backdrop-filter:blur(6px);display:none;overflow:auto;padding:24px 14px 110px}
 .sheet.on{display:block}.sheet>.card{max-width:720px;margin:0 auto}
 .toast{position:fixed;left:50%;top:78px;transform:translate(-50%,-8px);z-index:60;background:rgba(14,17,46,.92);color:var(--ink);border:1px solid var(--gold);border-radius:12px;padding:12px 20px;font-weight:500;box-shadow:0 0 30px rgba(232,204,140,.25);opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;max-width:92vw;text-align:center}
@@ -362,13 +369,13 @@ function judge(P,s,sid){let ans={};try{ans=JSON.parse(s.answers||'{}')||{}}catch
  const q=s.questId,day=dayOf(s.serverAt&&s.serverAt.toDate?s.serverAt.toDate():new Date()),mas=(c,ok)=>{const r=P.m[c]||(P.m[c]={c:0,n:0});r.n++;if(ok)r.c++};
  const e=ecoJudge(P,q,ans,day);if(e)return e;
  if(MAIN[q]){const key=KEYS&&KEYS[q];if(!key)return{wait:1}; // 정답표가 없으면 채점하지 않고 남겨 둔다
-  const detail=key.map((k,i)=>{const a=ans[i];const ok=k.t==='mc'?a===k.a:k.t==='blank'?k.a.includes(String(a||'').replace(/\s/g,'')):Array.isArray(a)&&a.join('|')===k.order.join('|');if(MAIN[q][i])mas(MAIN[q][i].c,ok);return ok});
-  const score=Math.round(detail.filter(Boolean).length/key.length*100),ok=score>=80,t=P.tries[q]=(P.tries[q]||0)+1;let xp=0,pack=0;
+  const cr=key.map(()=>0),bl=key.map(()=>'');const detail=key.map((k,i)=>{const a=ans[i];if(k.t==='ev'){const r=evJudge(P,q,k,a);cr[i]=r.cr;bl[i]=r.bl;if(MAIN[q][i])mas(MAIN[q][i].c,r.all);return r.all}const ok=k.t==='mc'?a===k.a:k.t==='blank'?k.a.includes(String(a||'').replace(/\s/g,'')):Array.isArray(a)&&a.join('|')===k.order.join('|');cr[i]=ok?1:0;if(MAIN[q][i])mas(MAIN[q][i].c,ok);return ok});
+  const score=Math.round(cr.reduce((s,x)=>s+x,0)/key.length*100),ok=score>=80,t=P.tries[q]=(P.tries[q]||0)+1;let xp=0,pack=0;
   if(ok&&!P.clear[q]){P.clear[q]=1;P.rw.gold+=20;P.rw.packs++;if(P.w){P.w.gold+=20;rollPack(P,day,'퀘스트 보상')}pack=1;xp=XPN(P,t>1?XP.retry:XP.main,'earth',0,day)}
-  P.results[q]={sid,score,ok,detail,ex:key.map(k=>k.ex||''),xp,pack,retry:t>1};return{score,ok,xp}}
+  P.results[q]={sid,score,ok,detail,bl,ex:key.map(k=>k.ex||''),xp,pack,retry:t>1};return{score,ok,xp}}
  if(/-mon$/.test(q)){const bank=BANK[q.replace(/-mon$/,'')]||[];let xp=0,n=0,c=0;(ans.list||[ans]).slice(0,20).forEach(x=>{const it=x.id?bank.find(b=>b.id===x.id):bank[x.q];if(!it)return;const ok=it.a===x.pick;n++;if(ok)c++;mas(it.c,ok);xp+=ecoMon(P,it,x,ok,day,q.replace(/-mon$/,''))});return{score:n?Math.round(c/n*100):null,xp}}
  if(/-exp$/.test(q)){let xp=0;if(!P.tries[q])xp=XPN(P,XP.report,'inq',0,day);P.tries[q]=(P.tries[q]||0)+1;return{ok:true,xp,review:1}}
- if(q==='8-1-B'){if(!(s._open||{})[q])return{ok:false,msg:'보스전이 아직 열리지 않았어요'};funBossFx(P,ans);let xp=0;if(ans.win&&!P.clear[q]){P.clear[q]=1;xp=XPN(P,XP.boss,'coop',0,day)}return{ok:!!ans.win,xp}}
+ if(q==='8-1-B'){if(!(s._open||{})[q])return{ok:false,msg:'보스전이 아직 열리지 않았어요'};funBossFx(P,ans);return bossJudge(P,q,ans,day)}
  return{}}
 async function loadKeys(){const sn=await F.getDocs(COL('keys'));KEYS={};sn.forEach(d=>{KEYS[d.id]=d.data().items});return KEYS}
 async function uploadKeys(file){try{const j=JSON.parse(await file.text());const k=j.keys||j;let n=0;
@@ -462,7 +469,7 @@ function vStars(){const nodes=PLACES.map((p,i)=>({t:p.n,s:p.boss?p.qn:p.s,ic:p.b
  document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>act(b.dataset.act,p))}
 function placePanel(p,st,bank,wrong){const live=!!MAIN[p.id];if(!live)return`<p>활동지: ${esc(p.qn)}<br>가상 실험·보고서: ${esc(p.exp)}</p><p class="mut sm">이 장소의 활동지와 문제 은행은 제작 예정이다. 별 중단원 보스를 물리치면 은하 항로가 열린다.</p>`;
  return`<div class="grid3" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
- <div><b>메인 퀘스트</b><p class="sm mut" style="margin:4px 0 8px">빈칸·퀴즈·순서 매기기 ${MAIN[p.id].length}문항 · +${XP.main} XP</p><button class="go" data-act="main" ${st==='lock'?'disabled':''}>${S.clear[p.id]?'다시 풀기':'퀘스트 시작'}</button></div>
+ <div><b>메인 퀘스트</b><p class="sm mut" style="margin:4px 0 8px">${MAIN[p.id].some(q=>q.t==='ev')?'빈칸·퀴즈·근거 빈칸':'빈칸·퀴즈·순서 매기기'} ${MAIN[p.id].length}문항 · +${XP.main} XP</p><button class="go" data-act="main" ${st==='lock'?'disabled':''}>${S.clear[p.id]?'다시 풀기':'퀘스트 시작'}</button></div>
  <div><b>가상 실험·보고서</b><p class="sm mut" style="margin:4px 0 8px">${esc(p.exp)} · 별도 HTML 활동지 연결 · +${XP.report} XP</p><button data-act="exp" ${st==='lock'?'disabled':''}>결과 형식 시험 제출</button></div>
  <div><b>몬스터 사냥</b><p class="sm mut" style="margin:4px 0 8px">${esc(p.mon)} · 문제 은행 ${bank.length}/20~30문항 · +${XP.monster} XP${fireHub()}</p><button data-act="hunt" ${st==='lock'||!bank.length?'disabled':''}>사냥하기</button></div>
  <div><b>오답의 샘</b><p class="sm mut" style="margin:4px 0 8px">다시 풀 문제 ${wrong}개 · 맞히면 회복 물약</p><button data-act="well" ${wrong?'':'disabled'}>다시 도전</button></div></div>`}
@@ -476,18 +483,18 @@ function act(a,p){
  if(a==='well'){const w=S.wrong.find(x=>x.p===p.id);hunt(p,w)}
  if(a==='boss'){S.role=$('role').value;save();location.hash='boss'}}
 /* ---- 퀘스트 활동지(내장판) ---- */
-function openQuest(p){const qs=MAIN[p.id],ans=qs.map(q=>q.t==='order'?[]:null);
- const body=()=>qs.map((q,i)=>`<div class="q"><b>${i+1}. ${esc(q.q)}</b>${q.t==='mc'?`<div class="opts">${q.ch.map((c,j)=>`<button data-q="${i}" data-v="${j}" class="${ans[i]===j?'pick':''}">${esc(c)}</button>`).join('')}</div>`:q.t==='blank'?`<input id="b${i}" placeholder="정답 입력" style="margin-top:10px" value="${esc(ans[i]||'')}">`:`<div class="sm mut" style="margin-top:6px">내 순서: ${ans[i].length?ans[i].map(esc).join(' → '):'아직 없음'}</div><div class="ord">${shufCache[i].map(it=>`<button data-o="${i}" data-v="${esc(it)}" ${ans[i].includes(it)?'disabled':''}>${esc(it)}</button>`).join('')}<button data-r="${i}">다시</button></div>`}</div>`).join('');
+function openQuest(p){const qs=MAIN[p.id],ans=qs.map(q=>q.t==='order'?[]:q.t==='ev'?evInit(q):null);Object.keys(EVS).forEach(k=>delete EVS[k]);
+ const body=()=>qs.map((q,i)=>`<div class="q"><b>${i+1}. ${esc(q.q)}</b>${figHTML(q.fig)}${q.t==='ev'?evHTML(q,i,ans[i]):q.t==='mc'?`<div class="opts">${q.ch.map((c,j)=>`<button data-q="${i}" data-v="${j}" class="${ans[i]===j?'pick':''}">${esc(c)}</button>`).join('')}</div>`:q.t==='blank'?`<input id="b${i}" placeholder="정답 입력" style="margin-top:10px" value="${esc(ans[i]||'')}">`:`<div class="sm mut" style="margin-top:6px">내 순서: ${ans[i].length?ans[i].map(esc).join(' → '):'아직 없음'}</div><div class="ord">${shufCache[i].map(it=>`<button data-o="${i}" data-v="${esc(it)}" ${ans[i].includes(it)?'disabled':''}>${esc(it)}</button>`).join('')}<button data-r="${i}">다시</button></div>`}</div>`).join('');
  const shufCache=qs.map(q=>q.t==='order'?shuf(q.items):null);
  const paint=()=>{qs.forEach((q,i)=>{const e=$('b'+i);if(e)ans[i]=e.value});$('sheetIn').innerHTML=`<div class="row" style="justify-content:space-between"><span class="tag b">${esc(p.id)} · ${esc(p.s)}</span><button id="x">닫기</button></div><h2 style="margin:10px 0">${esc(p.qn)}</h2><p class="sm mut">80% 이상 맞히면 클리어. 틀려도 해설을 보고 다시 도전할 수 있고 XP는 깎이지 않는다.</p>${body()}<button class="go" id="sub" style="width:100%;margin-top:10px">제출하기</button>`;
   $('x').onclick=close;$('sub').onclick=submit;
   document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{ans[+b.dataset.q]=+b.dataset.v;paint()});
   document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{ans[+b.dataset.o].push(b.dataset.v);paint()});
-  document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{ans[+b.dataset.r]=[];paint()})};
+  document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{ans[+b.dataset.r]=[];paint()});evBind(ans,paint)};
  const submit=async()=>{qs.forEach((q,i)=>{const e=$('b'+i);if(e)ans[i]=e.value});
   $('sheetIn').innerHTML='<h2>답안을 보내는 중…</h2><p class="sm mut">잠시만 기다려 주세요.</p>';
   const sid=await send(p.id,ans.slice());if(!sid){paint();return}
-  const show=r=>{$('sheetIn').innerHTML=`<h2>${r.ok?'퀘스트 클리어!':'조금만 더!'}</h2><p style="font-size:44px;font-family:'Noto Serif KR',serif;margin:8px 0" class="${r.ok?'ok':'no'}">${r.score}점</p><p>${r.ok?(r.pack?`+${r.xp} XP${r.retry?' (다시 풀어 통과)':''} · 골드 20 · 별과 우주 카드팩 1개`:'이미 클리어한 퀘스트라 XP는 한 번만 받는다.'):'80% 이상이면 클리어. 해설을 보고 다시 도전하자.'}</p>${qs.map((q,i)=>`<div class="q"><span class="${r.detail[i]?'ok':'no'}">${r.detail[i]?'○':'×'}</span> ${esc(q.q)}<div class="sm mut">${esc((r.ex||[])[i]||'')}</div></div>`).join('')}<div class="row"><button class="go" id="again">${r.ok?'지도로':'다시 도전'}</button></div>`;
+  const show=r=>{$('sheetIn').innerHTML=`<h2>${r.ok?'퀘스트 클리어!':'조금만 더!'}</h2><p style="font-size:44px;font-family:'Noto Serif KR',serif;margin:8px 0" class="${r.ok?'ok':'no'}">${r.score}점</p><p>${r.ok?(r.pack?`+${r.xp} XP${r.retry?' (다시 풀어 통과)':''} · 골드 20 · 별과 우주 카드팩 1개`:'이미 클리어한 퀘스트라 XP는 한 번만 받는다.'):'80% 이상이면 클리어. 해설을 보고 다시 도전하자.'}</p>${qs.map((q,i)=>`<div class="q"><span class="${r.detail[i]?'ok':'no'}">${r.detail[i]?'○':r.bl&&r.bl[i]&&r.bl[i].includes('1')?'△':'×'}</span> ${esc(q.q)}${evRes(q,r,i)}<div class="sm mut">${esc((r.ex||[])[i]||'')}</div></div>`).join('')}<div class="row"><button class="go" id="again">${r.ok?'지도로':'다시 도전'}</button></div>`;
    $('again').onclick=()=>{if(r.ok){close();render()}else openQuest(p)}};
   $('sheetIn').innerHTML='<h2>제출 완료! 채점 중…</h2><p class="sm">선생님 화면의 자동 채점기가 켜져 있으면 몇 초 안에 결과가 나와요.</p><p class="sm mut">창을 닫아도 괜찮아요. 채점되면 XP와 보상이 자동으로 들어와요.</p><button id="x">닫기</button>';$('x').onclick=close;
   WAIT[sid]=r=>{if($('sheet').classList.contains('on')&&$('x'))show(r);else toast(p.qn+' 채점 완료 · '+r.score+'점')}};
@@ -519,7 +526,7 @@ function fireTag(n,up){const L=fireLv(n);return`<span id="fireT" class="fire f${
 function fireHub(){const n=fireNow(),best=P&&P.w&&P.w.sb||0;return` · 오늘 연속 정답 ${n}${best?' · 최고 '+best:''}`}
 /* ---- 몬스터 사냥 / 오답의 샘 (불꽃·확신 포함) ---- */
 function hunt(p,w){const bank=BANK[p.id]||[];if(!bank.length)return toast('이 장소에는 아직 몬스터 문제가 없어요');const q=w?wrongQ(p,w,bank):pick(bank);if(!q){S.wrong=S.wrong.filter(x=>x!==w);save();close();return toast('선생님이 바꾼 문제라 오답 목록에서 뺐어요')}const qi=bank.indexOf(q),f0=fireNow();
- $('sheetIn').innerHTML=`<div class="row" style="justify-content:space-between"><span class="tag ${w?'m':'b'}">${w?'오답의 샘':'몬스터 사냥'} · 난이도 ${q.lv}</span><span class="row">${fireTag(f0)}<button id="x">닫기</button></span></div><div class="mon" style="margin-top:12px">${monster(p.col)}<div><h3>${esc(p.mon)}</h3><p>${esc(q.q)}</p></div></div><div class="opts">${q.ch.map((c,j)=>`<button data-v="${j}">${esc(c)}</button>`).join('')}</div>
+ $('sheetIn').innerHTML=`<div class="row" style="justify-content:space-between"><span class="tag ${w?'m':'b'}">${w?'오답의 샘':'몬스터 사냥'} · 난이도 ${q.lv}</span><span class="row">${fireTag(f0)}<button id="x">닫기</button></span></div><div class="mon" style="margin-top:12px">${monster(p.col)}<div><h3>${esc(p.mon)}</h3><p>${esc(q.q)}</p></div></div>${figHTML(q.fig)}<div class="opts">${q.ch.map((c,j)=>`<button data-v="${j}">${esc(c)}</button>`).join('')}</div>
  <div id="cfb" class="cfb" hidden><p class="sm" style="margin:0 0 8px"><b>이 답, 얼마나 확신해요?</b></p><div class="row"><button class="go" data-cf="1">확신해요</button><button data-cf="0">잘 모르겠어요</button></div><p class="sm mut" style="margin:8px 0 0">확신하고 맞히면 골드 +1. 틀려도 아무것도 깎이지 않아요. 답을 바꾸려면 다른 보기를 누르세요.</p></div><div id="fb"></div>`;
  $('x').onclick=close;$('sheet').classList.add('on');let sel=-1;
  const decide=(v,cf)=>{const ok=v===q.a;Server.mastery(q.c,ok);const st=ROLE==='student';let msg='',more=[];
@@ -541,10 +548,10 @@ function hunt(p,w){const bank=BANK[p.id]||[];if(!bank.length)return toast('이 �
 // 교사 학급 현황: 확신했는데 틀린 몬스터 문제(오개념 신호)
 function funReport(ros){const A={};(ros||[]).forEach(r=>Object.entries(r.p.cf||{}).forEach(([k,v])=>{if(!v||!v.w)return;const a=A[k]||(A[k]={s:0,w:0,n:0,p:{}});a.s++;a.w+=v.w;a.n+=v.n;Object.entries(v.p||{}).forEach(([c,m])=>a.p[c]=(a.p[c]||0)+m)}));
  const L=Object.entries(A).sort((x,y)=>(y[1].s-x[1].s)||(y[1].w-x[1].w)).slice(0,6);
- const row=([k,a])=>{const i=k.indexOf('|'),pl=k.slice(0,i),key=k.slice(i+1);if(pl==='B'){const f=FIX.find(x=>x.id===key);return`<tr><td class="nw sm">보스전</td><td>${f?esc('"'+f.s.join(' ')+'"'):esc(key)}${f?`<div class="sm mut">바른 설명: ${esc(f.f[0])} · 틀린 곳을 못 찾음 ${a.p['위치']||0}회 · 찾았지만 못 고침 ${a.p['고침']||0}회</div>`:''}</td><td class="nw" style="text-align:right">${a.s}명<div class="sm mut">${a.w}회</div></td></tr>`}const bank=BANK[pl]||[],it=key[0]==='#'?bank[+key.slice(1)]:bank.find(b=>b.id===key),place=(PLACES.find(p=>p.id===pl)||{}).n||pl;
+ const row=([k,a])=>{const i=k.indexOf('|'),pl=k.slice(0,i),key=k.slice(i+1);if(pl==='E')return evSignalRow(key,a);if(pl==='B'){const f=FIX.find(x=>x.id===key);return`<tr><td class="nw sm">보스전</td><td>${f?esc('"'+f.s.join(' ')+'"'):esc(key)}${f?`<div class="sm mut">바른 설명: ${esc(f.f[0])} · 틀린 곳을 못 찾음 ${a.p['위치']||0}회 · 찾았지만 못 고침 ${a.p['고침']||0}회</div>`:''}</td><td class="nw" style="text-align:right">${a.s}명<div class="sm mut">${a.w}회</div></td></tr>`}const bank=BANK[pl]||[],it=key[0]==='#'?bank[+key.slice(1)]:bank.find(b=>b.id===key),place=(PLACES.find(p=>p.id===pl)||{}).n||pl;
   const top=Object.entries(a.p).sort((x,y)=>y[1]-x[1])[0],wr=it&&top?it.ch[+top[0]]:'';
   return`<tr><td class="nw sm">${esc(place)}</td><td>${it?esc(it.q):'<span class="mut">(지금은 출제되지 않은 문제 '+esc(key)+')</span>'}${wr?`<div class="sm mut">많이 고른 오답: <b class="no">${esc(wr)}</b> · 정답: ${esc(it.ch[it.a])}</div>`:''}</td><td class="nw" style="text-align:right">${a.s}명<div class="sm mut">${a.w}회</div></td></tr>`};
- return`<div class="card" style="margin-top:16px"><h3>오개념 신호 · 확신 오답과 보스 설명 고치기</h3><p class="sm mut" style="margin:4px 0 8px">학생이 몬스터 사냥에서 '확신해요'를 누르고 틀린 문제와, 보스전에서 보스의 틀린 설명을 고치지 못한 문제다. 학생 수가 많은 순. 다음 수업 시작에 짚어 줄 후보로 쓴다. 사냥 답은 5개씩 모아 보내서 조금 늦게 잡힌다.</p>
+ return`<div class="card" style="margin-top:16px"><h3>오개념 신호 · 확신 오답, 보스 설명 고치기, 근거 빈칸</h3><p class="sm mut" style="margin:4px 0 8px">학생이 몬스터 사냥에서 '확신해요'를 누르고 틀린 문제와, 보스전에서 보스의 틀린 설명을 고치지 못한 문제, 메인 퀘스트 근거 빈칸에서 결론은 맞혔지만 근거를 틀린 문제다. 학생 수가 많은 순. 다음 수업 시작에 짚어 줄 후보로 쓴다. 사냥 답은 5개씩 모아 보내서 조금 늦게 잡힌다.</p>
  ${L.length?`<div class="scroll"><table><tr><th>장소</th><th>문제</th><th style="text-align:right">학생</th></tr>${L.map(row).join('')}</table></div>`:'<p class="sm">아직 모인 신호가 없다.</p>'}</div>`}
 
 /* ---- 재미 요소 2차 (6판, 2026-12-08): 보스의 틀린 설명 고치기 + 근거 크리티컬 + 개인 성장 표시 ----
@@ -575,7 +582,7 @@ const DEB_WHY=[['겉보기 등급이 가장 작아서','절대 등급이 가장 
  ['셋 중 적색이라서','겉보기 등급이 가장 커서','절대 등급이 가장 커서']];
 const mix=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 // 탱커·디버퍼 문제를 2단으로 낸다. 딜러·서포터는 원래대로
-function nextQ2(){const r=S.role;if(r!=='탱커'&&r!=='디버퍼')return nextQ();
+function nextQ2(){if(B&&B.end)return bossEnd();const r=S.role;if(r!=='탱커'&&r!=='디버퍼')return nextQ();
  B.fx=B.fx||[];B.tn=(B.tn||0)+1;
  if(r==='탱커'&&B.tn%2===0&&TANK.length)return nextQ(); // 짝수 번째는 선생님이 출제한 O/X 함정
  let q;
@@ -600,11 +607,11 @@ function answer2(s2){const q=B.q,both=q.s1&&s2;let m;
   else{const t=q.line.join(' ');B.miss[t]=(B.miss[t]||0)+1;m='보스의 말에 속았다'}
   if(!both)B.fx.push({id:q.it.id,s1:q.s1?1:0,s2:s2?1:0})}
  else{
-  if(both){B.deb=12;B.me+=35;m='근거 크리티컬! 12초간 보스 방어력 약화 (데미지 ×1.5)'}
-  else if(q.s1){B.deb=8;B.me+=25;m='보스 방어력 약화! 8초간 데미지 ×1.5 · 이유는 다시 확인해 보자'}
+  if(both){B.deb=15;B.me+=35;m='근거 크리티컬! 3문제 동안 보스 방어력 약화 (데미지 ×1.5)'}
+  else if(q.s1){B.deb=10;B.me+=25;m='보스 방어력 약화! 2문제 동안 데미지 ×1.5 · 이유는 다시 확인해 보자'}
   else m='자료를 다시 보자'}
  B.log.unshift(m);const right=q.kind==='fix'?q.opts.find(o=>o.ok).t:STARS[q.a]+' · '+q.opts.find(o=>o.ok).t;
- $('bq').innerHTML=`<div class="q"><p class="${both?'ok':s2||q.s1?'':'no'}"><b>${esc(m)}</b></p><p class="sm">바른 답: ${esc(right)}</p><p class="sm mut">${esc(q.ex)}</p><button class="go" id="nb">다음 문제</button></div>`;$('nb').onclick=nextQ2}
+ $('bq').innerHTML=`<div class="q"><p class="${both?'ok':s2||q.s1?'':'no'}"><b>${esc(m)}</b></p><p class="sm">바른 답: ${esc(right)}</p><p class="sm mut">${esc(q.ex)}</p><button class="go" id="nb">다음 문제</button></div>`;$('nb').onclick=nextQ2;bossStep(q.kind==='fix'?{t:'f',id:q.it.id}:{t:'w',k:q.k},both||(q.kind==='fix'?s2:q.s1),both)}
 // 채점기: 보스전 결과에 함께 온 고치기 오답을 오개념 신호로 모은다(보상 없음)
 function funBossFx(P,ans){const fx=Array.isArray(ans.fx)?ans.fx.slice(0,20):[];if(!fx.length)return;const cf=P.cf||(P.cf={});
  fx.forEach(x=>{const it=FIX.find(f=>f.id===x.id);if(!it)return;const k='B|'+it.id,r=cf[k]||(cf[k]={n:0,w:0,p:{}});r.n++;r.w++;const c=x.s1?'고침':'위치';r.p[c]=(r.p[c]||0)+1})}
@@ -621,27 +628,47 @@ function growthCard(){const wk=P&&P.wk,now=today(),me=wk&&wk.id===weekOf(now)?wk
  <div class="grid3"><div><b style="font-size:22px">${n}</b><div class="sm mut">이번 주 몬스터 정답 (지난주 ${prev})</div></div><div><b style="font-size:22px">${best}</b><div class="sm mut">최고 연속 정답</div></div><div><b>${esc(msg)}</b></div></div>
  <h3 style="margin-top:14px;font-size:15px">개념 도장 <span class="sm mut">정답 10개 동 · 20개 은 · 30개 금 · 오른쪽 숫자는 다음 도장까지 남은 정답</span></h3>${rows||'<p class="sm mut">아직 맞힌 개념이 없어요.</p>'}</div>`}
 
+/* ---- 보스전 무임승차 막기 (7판, 2026-12-09) ----
+   혼자 하는 보스전(연습 로봇 동료와 함께)은 그대로 두고:
+   - 시간이 아니라 '내가 푼 문제'로 전투가 흘러간다. 한 문제 = 5턴(보스 HP 2000). 가만히 있으면 보스 HP가 줄지 않는다.
+   - 보스전 XP는 참여 문제 BOSS_MIN개 이상일 때만. 맞힌 수는 따지지 않는다(성적 무관). 채점기가 기록(lg)을 문제 은행과 맞춰 센다.
+   - 끝난 뒤 순위 대신 '내 기여'만 보여 준다. 교사 학급 현황에 보스 참여 문제 수(progress.bp).
+   실제 반 친구들끼리 싸우는 전투는 나중에 만드는 길드 레이드(왼쪽 플레이어, 오른쪽 레이드 몬스터 화면). */
+const BOSS_MIN=5,BOSS_TURN=5;
+// 한 문제를 풀 때마다: 기록을 남기고 전투를 5턴 진행한다. 보스가 쓰러져도 해설을 읽고 '결과 보기'로 넘어간다
+function bossStep(rec,ok,crit){if(!B||B.end)return;B.lg=B.lg||[];B.n=(B.n||0)+1;if(ok)B.ok=(B.ok||0)+1;if(crit)B.crit=(B.crit||0)+1;
+ B.lg.push(rec);B.lg=B.lg.slice(-60);B.defer=1;for(let i=0;i<BOSS_TURN&&!B.end;i++)tick();B.defer=0;
+ const nb=$('nb');if(B.end&&nb)nb.textContent='결과 보기';const c=$('bossN');if(c)c.innerHTML=bossCount()}
+function bossCount(){const n=B&&B.n||0;return n>=BOSS_MIN?`푼 문제 <b>${n}</b>개 · 보상 조건 달성`:`푼 문제 <b>${n}</b> / ${BOSS_MIN}개 · ${BOSS_MIN}개 이상 풀어야 승리 보상을 받아요`}
+// 채점기: 보낸 기록 가운데 실제로 있는 문제만 센다
+function bossValid(lg){if(!Array.isArray(lg))return 0;const all=Object.values(BANK).flat().map(b=>String(b.q).slice(0,80)),tk=TANK.map(t=>String(t[0]).slice(0,80));
+ return lg.slice(0,60).filter(x=>x&&(x.t==='d'&&all.includes(x.q)||x.t==='x'&&tk.includes(x.q)||x.t==='f'&&FIX.some(f=>f.id===x.id)||x.t==='w'&&DEBUFF[x.k]||x.t==='s'&&String(x.h||'').trim().length>=10)).length}
+function bossJudge(P,q,ans,day){const n=bossValid(ans.lg),bp=P.bp||(P.bp={last:0,best:0,at:''});bp.last=n;bp.best=Math.max(bp.best||0,n);bp.at=day;
+ if(!ans.win)return{ok:false,xp:0,msg:''};
+ if(n<BOSS_MIN)return{ok:false,xp:0,msg:`보스는 쓰러졌지만 참여 기록이 ${n}문제예요. 다음 보스전에서 ${BOSS_MIN}문제 이상 풀면 보상을 받아요`};
+ let xp=0;if(!P.clear[q]){P.clear[q]=1;xp=XPN(P,XP.boss,'coop',0,day)}return{ok:true,xp,msg:xp?`보스전 승리! +${xp} XP`:'보스전 승리! (보상은 처음 한 번만)'}}
+
 /* ---- 보스전 (반 전체 협동, 반 친구 행동은 시뮬레이션) ---- */
 let B=null,timer=null;
-function vBoss(){if(!B){const mates=NAMES.map((n,i)=>({n,g:GUILDS[i%6],r:['딜러','탱커','디버퍼','서포터'][i%4],v:0}));B={max:2700,hp:2700,team:100,deb:0,block:0,t:0,me:0,mates,miss:{},log:['보스 "가면 쓴 별"이 나타났다!'],end:0,q:null}}
+function vBoss(){if(!B){const mates=NAMES.map((n,i)=>({n,g:GUILDS[i%6],r:['딜러','탱커','디버퍼','서포터'][i%4],v:0}));B={max:2000,hp:2000,team:100,deb:0,block:0,t:0,me:0,mates,miss:{},log:['보스 "가면 쓴 별"이 나타났다!'],end:0,q:null}}
  const skills=Object.keys(SKILL).filter(c=>mast(c)>=80);
  $('view').innerHTML=`<section class="band"><div class="row" style="justify-content:space-between"><h1>보스전 · 가면 쓴 별</h1><button id="out">지역으로 돌아가기</button></div>
  <div class="grid2" style="margin-top:16px"><div class="card"><div class="mon" style="grid-template-columns:150px minmax(0,1fr)">${bossArt()}<div><div class="row" style="justify-content:space-between"><b>보스 HP</b><span class="sm nw" id="hpT"></span></div><div class="hp"><i id="hpB"></i></div><div class="row" style="justify-content:space-between;margin-top:10px"><b>팀 체력</b><span class="sm nw" id="tmT"></span></div><div class="hp team"><i id="tmB"></i></div><p class="sm" id="state" style="margin:10px 0 0"></p></div></div><div id="bq"></div></div>
- <div class="card"><h3>내 역할: ${esc(S.role)}</h3><p class="sm mut">보스 기술(해금 스킬): ${skills.length?skills.map(c=>SKILL[c]).join(', ')+' · 데미지 +'+skills.length*10+'%':'아직 없음. 스킬트리 80% 이상이면 해금'}</p><div id="blog" class="sm" style="max-height:300px;overflow:auto"></div></div></div></section>`;
+ <div class="card"><h3>내 역할: ${esc(S.role)}</h3><p class="sm" id="bossN" style="margin:4px 0">${bossCount()}</p><p class="sm mut" style="margin:0 0 6px">함께 싸우는 반 친구들은 연습 로봇이에요. 내가 한 문제를 풀 때마다 함께 움직여요.</p><p class="sm mut">보스 기술(해금 스킬): ${skills.length?skills.map(c=>SKILL[c]).join(', ')+' · 데미지 +'+skills.length*10+'%':'아직 없음. 스킬트리 80% 이상이면 해금'}</p><div id="blog" class="sm" style="max-height:300px;overflow:auto"></div></div></div></section>`;
  $('out').onclick=()=>{stopBoss();location.hash='stars'};
- if(B.end)return bossEnd();nextQ2();tick();clearInterval(timer);timer=setInterval(tick,1000)}
+ if(B.end)return bossEnd();nextQ2();B.defer=1;tick();B.defer=0;clearInterval(timer);timer=null}
 function stopBoss(){clearInterval(timer);timer=null;B=null}
 const mast=c=>{const r=S.m[c];return r&&r.n>=3?Math.round(r.c/r.n*100):0};
 function hit(n,who,role){const mult=(B.deb>0?1.5:1)*(who==='me'?1+Object.keys(SKILL).filter(c=>mast(c)>=80).length*.1:1);const d=Math.round(n*mult);B.hp=Math.max(0,B.hp-d);if(who==='me')B.me+=d;else who.v+=d;return d}
 function tick(){if(!B||B.end)return;B.t++;if(B.deb>0)B.deb--;
  B.mates.forEach(m=>{if(Math.random()<.11){if(m.r==='딜러')hit(pick([10,20,30]),m);else if(m.r==='디버퍼'){if(Math.random()<.3)B.deb=Math.max(B.deb,6);m.v+=10}else if(m.r==='탱커'){if(Math.random()<.7)B.block++;else{const t=pick(TANK)[0];B.miss[t]=(B.miss[t]||0)+1}m.v+=8}else{B.team=Math.min(100,B.team+1);m.v+=6}}});
  if(B.t%9===0){if(B.block>0){B.block--;B.log.unshift('오개념 공격! 탱커가 막아 냈다.')}else{B.team=Math.max(0,B.team-15);const t=pick(TANK)[0];B.miss[t]=(B.miss[t]||0)+1;B.log.unshift(`오개념 공격 "${t}" 팀 체력 −15`)}}
- if(B.hp<=0||B.team<=0){B.end=B.hp<=0?1:2;clearInterval(timer);return bossEnd()}
+ if(B.hp<=0||B.team<=0){B.end=B.hp<=0?1:2;clearInterval(timer);if(!B.defer)bossEnd();return}
  $('hpT').textContent=B.hp.toLocaleString()+' / '+B.max.toLocaleString();$('hpB').style.width=B.hp/B.max*100+'%';$('tmT').textContent=B.team+' / 100';$('tmB').style.width=B.team+'%';
- $('state').textContent=B.deb>0?`방어력 약화 중! 데미지 ×1.5 (${B.deb}초)`:`막아 둔 공격 ${B.block}회 · 다음 오개념 공격까지 ${9-B.t%9}초`;
+ $('state').textContent=B.deb>0?`방어력 약화 중! 데미지 ×1.5 (${Math.ceil(B.deb/BOSS_TURN)}문제 남음)`:`막아 둔 공격 ${B.block}회 · 다음 오개념 공격까지 ${Math.ceil((9-B.t%9)/BOSS_TURN)}문제`;
  $('blog').innerHTML=B.log.slice(0,14).map(l=>`<div style="padding:4px 0;border-bottom:1px solid var(--line)">${esc(l)}</div>`).join('')}
 function nextQ(){const r=S.role;let html='';
- if(r==='딜러'){const all=Object.entries(BANK).flatMap(([k,v])=>v);const q=pick(all);B.q={q:q.q,ch:q.ch,a:q.a,ex:q.ex,c:q.c,p:{하:1,중:2,상:3}[q.lv]};html=`<span class="tag b">개념 문제 · 난이도 ${q.lv}</span>`}
+ if(r==='딜러'){const all=Object.entries(BANK).flatMap(([k,v])=>v);const q=pick(all);B.q={q:q.q,ch:q.ch,a:q.a,ex:q.ex,c:q.c,p:{하:1,중:2,상:3}[q.lv]};html=`<span class="tag b">개념 문제 · 난이도 ${q.lv}</span>${figHTML(q.fig)}`}
  else if(r==='탱커'){const t=pick(TANK);B.q={q:'오개념 함정! 맞으면 O, 틀리면 X: '+t[0],ch:['O','X'],a:t[1]?0:1,ex:t[2],trap:t[0]};html='<span class="tag r">오개념 방어</span>'}
  else if(r==='디버퍼'){const d=pick(DEBUFF);B.q={q:d[0],ch:STARS,a:d[1],ex:'자료: '+DATA};html=`<span class="tag">자료 해석</span><p class="sm">${esc(DATA)}</p>`}
  else{const t=pick(TANK);B.q={sup:1,mate:pick(NAMES),trap:t[0],ex:t[2]}}
@@ -649,22 +676,23 @@ function nextQ(){const r=S.role;let html='';
  `<div class="q">${html}<p><b>${esc(q.q)}</b></p><div class="opts">${q.ch.map((c,j)=>`<button data-b="${j}">${esc(c)}</button>`).join('')}</div>${q.c?`<div class="row" style="margin-top:10px"><button id="cardH" ${B.cardUsed?'disabled':''}>${B.cardUsed?'카드 힌트 사용함':'카드 힌트 (보스전 1회)'}</button></div><div id="cardHint"></div>`:''}</div>`;
  const ch=$('cardH');if(ch)ch.onclick=()=>{const k=CARDS.find(x=>x.c===q.c&&S.cards[x.id]);if(!k)return toast('이 개념의 카드가 아직 없어요: '+CON[q.c]);B.cardUsed=1;ch.disabled=true;ch.textContent='카드 힌트 사용함';$('cardHint').innerHTML=`<p class="card sm" style="margin-top:10px"><b>${esc(k.n)} 카드</b> · ${esc(k.t)}</p>`};
  document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>answerB(+b.dataset.b));
- const s=$('send');if(s)s.onclick=()=>{const t=$('tip').value.trim();if(t.length<10)return toast('힌트를 조금 더 자세히 (10자 이상)');B.team=Math.min(100,B.team+10);B.me+=30;B.log.unshift('내 힌트로 팀 체력 +10');S.grants.unshift({at:today(),code:S.me.code,unit:'별과 우주',item:'서포터 해설',why:t});save();nextQ2()}}
+ const s=$('send');if(s)s.onclick=()=>{const t=$('tip').value.trim();if(t.length<10)return toast('힌트를 조금 더 자세히 (10자 이상)');B.team=Math.min(100,B.team+10);B.me+=30;B.log.unshift('내 힌트로 팀 체력 +10');S.grants.unshift({at:today(),code:S.me.code,unit:'별과 우주',item:'서포터 해설',why:t});save();bossStep({t:'s',h:t.slice(0,100)},1);nextQ2()}}
 function answerB(v){const q=B.q,ok=v===q.a;let m;
  if(S.role==='딜러')m=ok?`내 공격! ${hit(30*q.p,'me')} 데미지`:'빗나갔다';
  else if(S.role==='탱커'){if(ok){B.block++;B.me+=20;m='오개념 공격 1회 방어 준비'}else{B.miss[q.trap]=(B.miss[q.trap]||0)+1;m='함정에 빠졌다'}}
- else{if(ok){B.deb=8;B.me+=25;m='보스 방어력 약화! 8초간 데미지 ×1.5'}else m='자료를 다시 보자'}
- B.log.unshift(m);$('bq').innerHTML=`<div class="q"><p class="${ok?'ok':'no'}"><b>${esc(m)}</b></p><p class="sm mut">${esc(q.ex)}</p><button class="go" id="nb">다음 문제</button></div>`;$('nb').onclick=nextQ2}
+ else{if(ok){B.deb=10;B.me+=25;m='보스 방어력 약화! 2문제 동안 데미지 ×1.5'}else m='자료를 다시 보자'}
+ B.log.unshift(m);$('bq').innerHTML=`<div class="q"><p class="${ok?'ok':'no'}"><b>${esc(m)}</b></p><p class="sm mut">${esc(q.ex)}</p><button class="go" id="nb">다음 문제</button></div>`;$('nb').onclick=nextQ2;bossStep(S.role==='딜러'?{t:'d',q:String(q.q).slice(0,80)}:{t:'x',q:String(q.trap||'').slice(0,80)},ok)}
 function bossEnd(){clearInterval(timer);const win=B.end===1;const all=[...B.mates,{n:S.me.nick+'(나)',g:S.me.guild,r:S.role,v:B.me}];
  const mvp=['딜러','탱커','디버퍼','서포터'].map(r=>[r,all.filter(m=>m.r===r).sort((a,b)=>b.v-a.v)[0]]);
  const gs=GUILDS.map(g=>[g,all.filter(m=>m.g===g).reduce((s,m)=>s+m.v,0)]).sort((a,b)=>b[1]-a[1]);const gmax=gs[0][1]||1;
  const mis=Object.entries(B.miss).sort((a,b)=>b[1]-a[1]).slice(0,3);
- if(win&&!B.paid){B.paid=1;S.clear['8-1-B']=1;send('8-1-B',{role:S.role,contribution:B.me,win:1,fx:(B.fx||[]).slice(0,20)});save();toast('보스전 승리! 채점 후 +'+XP.boss+' XP')}
- if(!win&&!B.paid&&(B.fx||[]).length){B.paid=1;send('8-1-B',{role:S.role,contribution:B.me,win:0,fx:B.fx.slice(0,20)})}
- $('bq').innerHTML=`<h2 style="margin:12px 0 6px">${win?'가면 쓴 별 격파!':'후퇴! 다음 시간에 재도전'}</h2><p class="sm mut">${win?'은하 항로가 열렸다.':'XP는 깎이지 않는다. 오개념을 복습하고 다시 도전하자.'}</p>
- <h3 style="margin-top:14px">역할별 MVP</h3><table>${mvp.map(([r,m])=>`<tr><td>${r}</td><td>${esc(m?m.n:'-')}</td><td class="nw">${m?m.v:0}</td></tr>`).join('')}</table>
+ const nB=B.n||0,okB=nB>=BOSS_MIN;
+ if(!B.paid&&nB){B.paid=1;if(win&&okB)S.clear['8-1-B']=1;send('8-1-B',{role:S.role,contribution:B.me,win:win?1:0,fx:(B.fx||[]).slice(0,20),lg:(B.lg||[]).slice(-60)});save();if(win)toast(okB?'보스전 승리! 채점 후 +'+XP.boss+' XP':'보스는 쓰러졌지만 참여 문제가 '+BOSS_MIN+'개보다 적어 보상이 없어요')}
+ $('bq').innerHTML=`<h2 style="margin:12px 0 6px">${win?'가면 쓴 별 격파!':'후퇴! 다음 시간에 재도전'}</h2><p class="sm mut">${win?(okB?'은하 항로가 열렸다.':'다음에는 '+BOSS_MIN+'문제 이상 풀어 승리 보상을 받자.'):'XP는 깎이지 않는다. 오개념을 복습하고 다시 도전하자.'}</p>
+ <h3 style="margin-top:14px">내 기여</h3><div class="grid3"><div><b style="font-size:22px">${nB}</b><div class="sm mut">푼 문제</div></div><div><b style="font-size:22px">${B.ok||0}</b><div class="sm mut">맞힌 문제</div></div><div><b style="font-size:22px">${B.crit||0}</b><div class="sm mut">근거 크리티컬</div></div></div>
+ <h3 style="margin-top:14px">역할별 MVP <span class="sm mut">(연습 로봇 포함)</span></h3><table>${mvp.map(([r,m])=>`<tr><td>${r}</td><td>${esc(m?m.n:'-')}</td><td class="nw">${m?m.v:0}</td></tr>`).join('')}</table>
  <h3 style="margin-top:14px">길드별 기여도</h3>${gs.map(([g,v])=>`<div class="rbar"><span>${g}</span><div class="bar"><i style="width:${v/gmax*100}%"></i></div><span class="nw">${v}</span></div>`).join('')}
- <h3 style="margin-top:14px">반 전체가 많이 틀린 오개념</h3><ol class="sm">${mis.map(([t,n])=>`<li>${esc(t)} <span class="mut">(${n}회)</span></li>`).join('')||'<li>없음</li>'}</ol><p class="sm mut">다음 수업 도입 자료로 쓴다.</p>
+ <h3 style="margin-top:14px">이번 전투에서 많이 나온 오개념</h3><ol class="sm">${mis.map(([t,n])=>`<li>${esc(t)} <span class="mut">(${n}회)</span></li>`).join('')||'<li>없음</li>'}</ol><p class="sm mut">다음 수업 도입 자료로 쓴다.</p>
  <div class="row"><button class="go" id="fin">지역으로</button>${win?'':'<button id="re">재도전</button>'}</div>`;
  $('fin').onclick=()=>{stopBoss();location.hash='stars'};const re=$('re');if(re)re.onclick=()=>{B=null;vBoss()}}
 /* ---- 캐릭터 ---- */
@@ -801,7 +829,7 @@ function vTeacher(){if(ROLE!=='teacher'){location.hash='lobby';return}const link
 </div><div class="card"><h3>세특 근거 기록</h3>${T.gr.length?`<div class="scroll"><table><tr><th>날짜</th><th>학생</th><th>내용</th></tr>${T.gr.slice(0,8).map(g=>`<tr><td class="nw">${esc(g.at)}</td><td class="nw">${esc(nameOf(g.code)||g.code)}</td><td>${esc(g.item)}: ${esc(g.why)}</td></tr>`).join('')}</table></div>`:'<p class="sm mut">아직 기록이 없다.</p>'}
 </div></div>`:''}
  ${T.tab==='students'?`<div class="card" style="margin-top:16px"><div class="row" style="justify-content:space-between"><h3>학급 현황 · ${esc(T.cls)}</h3><span class="row"><span class="tag ${linked?'m':''}">${linked?'명단 연결됨 '+linked+'명':'코드로 표시 중'}</span><button id="rl" ${T.busy?'disabled':''}>${T.busy?'불러오는 중…':'새로 고침'}</button></span></div>
- ${T.ros&&!ros.length?'<p class="sm mut">이 반에는 아직 계정이 없다. 아래 계정 발급에서 만든다.</p>':''}<div class="scroll"><table><tr><th>게임 코드</th><th>닉네임</th><th>${linked?'학번·이름':''}</th><th>Lv</th><th>XP</th><th>클리어</th><th>서술형</th><th>최근 접속</th><th></th></tr>${ros.map((r,i)=>`<tr><td class="nw">${esc(r.code)}</td><td>${esc(r.nick||'')}</td><td>${esc(nameOf(r.code))}</td><td>${lvl(r.p.xp).L}</td><td class="nw">${r.p.xp}</td><td>${done(r)}/9</td><td>${revN(r.uid)?`<span class="no">${revN(r.uid)}</span>`:'0'}</td><td class="nw sm ${r.seen?'':'no'}">${r.seen?esc(ago(r.seen)):'접속 없음'}</td><td class="nw"><button class="tbtn" data-rp="${i}">비번 초기화</button> <button class="tbtn" data-del="${i}">삭제</button></td></tr>`).join('')}</table></div>
+ ${T.ros&&!ros.length?'<p class="sm mut">이 반에는 아직 계정이 없다. 아래 계정 발급에서 만든다.</p>':''}<div class="scroll"><table><tr><th>게임 코드</th><th>닉네임</th><th>${linked?'학번·이름':''}</th><th>Lv</th><th>XP</th><th>클리어</th><th>보스 참여</th><th>서술형</th><th>최근 접속</th><th></th></tr>${ros.map((r,i)=>`<tr><td class="nw">${esc(r.code)}</td><td>${esc(r.nick||'')}</td><td>${esc(nameOf(r.code))}</td><td>${lvl(r.p.xp).L}</td><td class="nw">${r.p.xp}</td><td>${done(r)}/9</td><td class="nw">${r.p.bp?`<span class="${r.p.bp.last<BOSS_MIN?'no':''}">${r.p.bp.last}문제</span>`:'-'}</td><td>${revN(r.uid)?`<span class="no">${revN(r.uid)}</span>`:'0'}</td><td class="nw sm ${r.seen?'':'no'}">${r.seen?esc(ago(r.seen)):'접속 없음'}</td><td class="nw"><button class="tbtn" data-rp="${i}">비번 초기화</button> <button class="tbtn" data-del="${i}">삭제</button></td></tr>`).join('')}</table></div>
  ${T.note?`<div class="card sm" style="margin-top:10px;border-color:var(--gold)">${T.note}</div>`:''}
  <p class="sm mut" style="margin:8px 0 0">'접속 없음'은 계정을 받고 한 번도 들어오지 않은 학생이다. 로그인이 안 된다는 학생은 게임 코드를 확인하고, 그래도 안 되면 비번 초기화로 새 비밀번호를 준다(게임 코드와 기록은 그대로).</p>
 </div>
@@ -867,8 +895,8 @@ const WS_IDS=Object.keys(PL_PAGES);
 const STD_OF=id=>(PLACES.find(p=>p.id===id)||{}).std||'';
 const BAN_DEF=['허블 법칙','허블의 법칙','허블 상수','적색 편이','적색편이','청색 편이','후퇴 속도','거리 지수','거리지수','log','로그 함수','H-R도','HR도','주계열','lx','럭스','룩스'];
 const WS_SUB=[['list','문제 목록'],['gen','AI로 만들기'],['main','메인 퀘스트'],['io','가져오기·내보내기'],['set','Gemini 설정']];
-const TYPE={mc:'선택형',ox:'O/X',blank:'빈칸',order:'순서'},USE={main:'메인',monster:'몬스터',tank:'오개념 함정',debuff:'자료 해석'},STT={draft:'초안',approved:'승인',archived:'보관'};
-const W={sub:'list',pl:'8-1-01',db:{},src:{},rev:{},ban:null,f:{st:'all',t:'all',lv:'all',u:'all',q:''},sel:{},ed:null,busy:'',msg:'',gen:{n:{하:2,중:2,상:1},t:{mc:1,ox:1,blank:0,order:0},u:'monster',calc:0,more:''},
+const TYPE={mc:'선택형',ox:'O/X',blank:'빈칸',order:'순서',ev:'근거 빈칸'},USE={main:'메인',monster:'몬스터',tank:'오개념 함정',debuff:'자료 해석'},STT={draft:'초안',approved:'승인',archived:'보관'};
+const W={sub:'list',pl:'8-1-01',db:{},src:{},rev:{},ban:null,f:{st:'all',t:'all',lv:'all',u:'all',q:''},sel:{},ed:null,busy:'',msg:'',gen:{n:{하:2,중:2,상:1},t:{mc:1,ox:1,blank:0,order:0,ev:0},fig:0,u:'monster',calc:0,more:''},
  key:sessionStorage.getItem('ws.gkey')||localStorage.getItem('ws.gkey')||'',model:localStorage.getItem('ws.model')||'gemini-flash-latest',models:[],pubSure:0};
 const wsN=s=>String(s==null?'':s).replace(/[\s*#>_`"“”'‘’]/g,'');
 const BG=new Map();const bigr=s=>{const t=wsN(s);if(BG.has(t))return BG.get(t);const o=new Set();for(let i=0;i<t.length-1;i++)o.add(t.slice(i,i+2));BG.set(t,o);return o};
@@ -883,11 +911,12 @@ function wsItem(x,pl){x=x||{};const s=x.src||{};const it={id:String(x.id||''),t:
  if(it.t==='ox')it.a=String(x.a).trim().toUpperCase()==='O'||x.a===true?'O':String(x.a).trim().toUpperCase()==='X'||x.a===false?'X':'';
  if(it.t==='blank')it.a=[].concat(x.a||[]).map(String).filter(v=>v.trim());
  if(it.t==='order')it.items=(x.items||[]).map(String);
+ evItem(it,x);const fg=figNorm(x.fig);if(fg)it.fig=fg;
  return it}
 // 번호 머리글: 파일(문제 은행)은 8-1-01-001, 게임 기본 문제는 k, Gemini는 g, 선생님이 새로 쓴 문항은 t (서로 겹치지 않게)
 function wsNextId(pl,pre){pre=pre||'';let m=0;const re=new RegExp('^'+pl+'-'+pre+'(\\d+)$');((W.db[pl]||{}).items||[]).forEach(it=>{const x=String(it.id).match(re);if(x)m=Math.max(m,+x[1])});return pl+'-'+pre+String(m+1).padStart(3,'0')}
 // 자동 검사: red = 고쳐야 승인 가능, yel = 하나씩 열어 확인하고 승인
-function wsCheck(it,pl){const red=[],yel=[],ban=W.ban||BAN_DEF;const txt=[it.q,it.ex,...(it.ch||[]),...(it.items||[]),...(Array.isArray(it.a)?it.a:[])].join(' ').toLowerCase();
+function wsCheck(it,pl){const red=[],yel=[],ban=W.ban||BAN_DEF;const txt=[it.q,it.ex,it.s||'',...(it.ch||[]),...(it.items||[]),...(Array.isArray(it.a)?it.a:[]),...figTxt(it.fig)].join(' ').toLowerCase();
  if(!TYPE[it.t])red.push('유형 없음');
  if(!String(it.q||'').trim())red.push('문제 없음');
  if(!String(it.ex||'').trim())red.push('해설 없음');
@@ -898,6 +927,7 @@ function wsCheck(it,pl){const red=[],yel=[],ban=W.ban||BAN_DEF;const txt=[it.q,i
  if(it.t==='ox'&&!['O','X'].includes(it.a))red.push('O/X 정답 없음');
  if(it.t==='blank'){if(!(Array.isArray(it.a)&&it.a.some(x=>String(x).trim())))red.push('허용 답 없음');if(!/\(\s*\)/.test(it.q))red.push('문제에 빈칸 (   ) 없음')}
  if(it.t==='order'){const o=(it.items||[]).map(x=>String(x).trim());if(o.length<3||o.length>6)red.push('순서 항목은 3~6개');if(new Set(o).size!==o.length||o.some(x=>!x))red.push('같거나 빈 항목')}
+ evCheck(it,red,yel,pl);
  const bw=ban.filter(w=>w&&txt.includes(String(w).toLowerCase()));if(bw.length)red.push('금지어: '+bw.join(', '));
  (it.checks||[]).forEach(c=>yel.push('확인 메모: '+c));
  const src=(W.src[pl]||'')+'\n'+(W.rev[pl]||''),pg=PL_PAGES[pl],P=it.src&&it.src.page;
@@ -927,17 +957,17 @@ async function wsSeed(pl){if(!KEYS){try{await loadKeys()}catch(e){}}
  (BANK0[pl]||[]).forEach(q=>items.push(base({id:nid(),t:'mc',q:q.q,ch:q.ch,a:q.a,c:q.c,ex:q.ex||'',lv:q.lv||'중',use:['monster']})));
  return{items,main,n:QN0[pl]||'',seeded:1}}
 const wsPlain=o=>JSON.parse(JSON.stringify(o));
-async function wsSave(pl){const d=W.db[pl];delete d.seeded;d.at=new Date().toISOString();await F.setDoc(D('bank',pl),wsPlain(d))}
+async function wsSave(pl){const d=W.db[pl];figSize(d,'이 소단원 문제 은행');delete d.seeded;d.at=new Date().toISOString();await F.setDoc(D('bank',pl),wsPlain(d))}
 /* ---- 출제본 만들기 ---- */
 function wsBuild(pl){const d=W.db[pl],ok=d.items.filter(it=>it.status==='approved'&&!wsCheck(it,pl).red.length),by=Object.fromEntries(ok.map(it=>[it.id,it]));
  const mi=(d.main||[]).map(id=>by[id]).filter(Boolean);
- const main=mi.map(it=>it.t==='mc'?{t:'mc',q:it.q,c:it.c,ch:it.ch}:it.t==='ox'?{t:'mc',q:it.q,c:it.c,ch:['O','X']}:it.t==='blank'?{t:'blank',q:it.q,c:it.c}:{t:'order',q:it.q,c:it.c,items:dshuf(it.items,it.id)});
- const key=mi.map(it=>it.t==='mc'?{t:'mc',a:it.a,ex:it.ex}:it.t==='ox'?{t:'mc',a:it.a==='O'?0:1,ex:it.ex}:it.t==='blank'?{t:'blank',a:it.a.map(v=>String(v).replace(/\s/g,'')).filter(Boolean),ex:it.ex}:{t:'order',order:it.items,ex:it.ex});
- const bank=ok.filter(it=>(it.use||[]).includes('monster')&&(it.t==='mc'||it.t==='ox')).map(it=>({id:it.id,t:'mc',q:it.q,ch:it.t==='ox'?['O','X']:it.ch,a:it.t==='ox'?(it.a==='O'?0:1):it.a,c:it.c,lv:it.lv,ex:it.ex}));
+ const main=mi.map(it=>it.t==='ev'?evMain(it).main:Object.assign(figOf(it),it.t==='mc'?{t:'mc',q:it.q,c:it.c,ch:it.ch}:it.t==='ox'?{t:'mc',q:it.q,c:it.c,ch:['O','X']}:it.t==='blank'?{t:'blank',q:it.q,c:it.c}:{t:'order',q:it.q,c:it.c,items:dshuf(it.items,it.id)}));
+ const key=mi.map(it=>it.t==='ev'?evMain(it).key:it.t==='mc'?{t:'mc',a:it.a,ex:it.ex}:it.t==='ox'?{t:'mc',a:it.a==='O'?0:1,ex:it.ex}:it.t==='blank'?{t:'blank',a:it.a.map(v=>String(v).replace(/\s/g,'')).filter(Boolean),ex:it.ex}:{t:'order',order:it.items,ex:it.ex});
+ const bank=ok.filter(it=>(it.use||[]).includes('monster')&&(it.t==='mc'||it.t==='ox')).map(it=>({id:it.id,t:'mc',q:it.q,ch:it.t==='ox'?['O','X']:it.ch,a:it.t==='ox'?(it.a==='O'?0:1):it.a,c:it.c,lv:it.lv,ex:it.ex,...figOf(it)}));
  const tank=ok.filter(it=>(it.use||[]).includes('tank')&&it.t==='ox').map(it=>({q:it.q,o:it.a==='O'?1:0,ex:it.ex}));
  const n=String(d.n||QN0[pl]||'').trim();
  return{main,key,bank,tank,n,hash:wsHash(JSON.stringify([main,key,bank,tank,n]))}}
-async function wsPublish(pl){const d=W.db[pl],b=wsBuild(pl);
+async function wsPublish(pl){const d=W.db[pl],b=wsBuild(pl);figSize({main:b.main,bank:b.bank,tank:b.tank},'출제본');
  if(!b.main.length&&(MAIN0[pl]||(CONTENT[pl]&&(CONTENT[pl].main||[]).length)))throw new Error('메인 퀘스트 문항을 먼저 골라 주세요 (메인 퀘스트 탭)');
  if(b.main.length&&b.main.length<3)throw new Error('메인 퀘스트는 3문항 이상이어야 해요');
  const ver=(d.pubVer||0)+1,bt=F.writeBatch(F.db);
@@ -953,7 +983,7 @@ async function gem(path,body,sec){if(!W.key)throw new Error('API 키가 없어�
  const j=await r.json().catch(()=>({}));if(r.ok)return j;const m=(j.error&&j.error.message)||r.statusText||'';
  throw new Error(r.status===429?'사용 한도에 걸렸어요. 1~2분 뒤 다시 하거나 문항 수를 줄여 주세요. ('+m+')':r.status===400&&/api key/i.test(m)?'API 키가 맞지 않아요. 다시 복사해 넣어 주세요':r.status===403?'이 키로는 쓸 수 없어요: '+m:r.status===404?'모델 이름을 찾지 못했어요. 설정 탭에서 "모델 목록 불러오기"로 다시 골라 주세요':r.status>=500?'Gemini 서버가 바빠요. 잠시 뒤 다시 해 주세요':m)}
 const wsModel=()=>String(W.model||'').replace(/^models\//,'').trim()||'gemini-flash-latest';
-const GSCHEMA={type:'ARRAY',items:{type:'OBJECT',properties:{t:{type:'STRING',enum:['mc','ox','blank','order']},q:{type:'STRING'},ch:{type:'ARRAY',items:{type:'STRING'}},answer_index:{type:'INTEGER'},answer_ox:{type:'STRING',enum:['O','X']},answer_texts:{type:'ARRAY',items:{type:'STRING'}},order_items:{type:'ARRAY',items:{type:'STRING'}},ex:{type:'STRING'},c:{type:'STRING',enum:Object.keys(CON)},lv:{type:'STRING',enum:['하','중','상']},page:{type:'INTEGER'},quote:{type:'STRING'},calc:{type:'BOOLEAN'}},required:['t','q','ex','c','lv','page','quote','calc']}};
+const GSCHEMA={type:'ARRAY',items:{type:'OBJECT',properties:{t:{type:'STRING',enum:['mc','ox','blank','order','ev']},q:{type:'STRING'},ch:{type:'ARRAY',items:{type:'STRING'}},answer_index:{type:'INTEGER'},answer_ox:{type:'STRING',enum:['O','X']},answer_texts:{type:'ARRAY',items:{type:'STRING'}},order_items:{type:'ARRAY',items:{type:'STRING'}},s:{type:'STRING'},answer_indexes:{type:'ARRAY',items:{type:'INTEGER'}},table_head:{type:'ARRAY',items:{type:'STRING'}},table_rows:{type:'ARRAY',items:{type:'STRING'}},figure_svg:{type:'STRING'},figure_caption:{type:'STRING'},ex:{type:'STRING'},c:{type:'STRING',enum:Object.keys(CON)},lv:{type:'STRING',enum:['하','중','상']},page:{type:'INTEGER'},quote:{type:'STRING'},calc:{type:'BOOLEAN'}},required:['t','q','ex','c','lv','page','quote','calc']}};
 function wsPrompt(pl){const g=W.gen,p=PLACES.find(x=>x.id===pl),d=W.db[pl],types=Object.keys(g.t).filter(k=>g.t[k]),pg=PL_PAGES[pl];
  const have=d.items.filter(it=>it.status!=='archived').slice(-40).map(it=>'- '+String(it.q).slice(0,50)).join('\n');
  return`너는 대한민국 중학교 2학년 과학 교사를 돕는 문항 출제 도우미다. 2022 개정 교육과정, 과학 2학년 Ⅷ. 별과 우주 > ${p.s} (성취기준 [${p.std}]).
@@ -972,9 +1002,11 @@ ${W.src[pl]}
 7. O/X(ox): 한 문장 진술, answer_ox에 O 또는 X.${g.u==='tank'?' 이번에는 보스전 "오개념 함정"용이므로 학생이 흔히 믿는 틀린 진술(정답 X)을 주로 만든다.':''}
 8. 빈칸(blank): 문제 속에 (   ) 하나, answer_texts에 인정할 답(띄어쓰기 다른 표기 포함).
 9. 순서(order): order_items에 정답 순서대로 3~6개, 문제에 무엇의 순서인지 밝힌다.
+9-1. 근거 빈칸(ev): q에는 상황·자료와 질문(예: "별 A의 연주 시차는 0.5″, 별 B는 1.0″이다. 지구로부터 더 가까운 별은?"), s에는 빈칸 (   ) 두 개가 있는 답 문장(첫 빈칸은 결론, 둘째 빈칸은 근거. 예: "지구로부터 더 가까운 별은 (   )이다. 그 까닭은 (   ) 때문이다."), ch에는 보기 4~6개(정답 말 2개 + 학생이 흔히 갖는 오개념으로 만든 틀린 근거·결론), answer_indexes에는 빈칸 순서대로 정답 보기 번호(0부터). 근거 보기들은 길이를 비슷하게 맞춘다. 계산 없이 비교로 판단하게 한다.
 10. 해설(ex)은 중학생 눈높이로 1~2문장, 왜 정답인지와 흔한 오답의 이유.
 11. 개념 코드 c: ${Object.entries(CON).map(([k,v])=>k+' '+v).join(', ')}. 이 소단원에 맞는 코드만 쓴다.
-12. 아래 이미 있는 문항과 같은 내용을 반복하지 않는다.
+${g.fig?`13. 그림·표: 자료를 읽고 판단하는 문항에는 풀이에 필요한 표나 간단한 그림을 함께 만든다(이번 문항의 절반 정도). 표는 table_head(제목 칸)와 table_rows(한 줄에 한 행, 칸은 ' | '로 나눔)에 넣고, 수치는 위 교과서 본문에 있는 값만 쓴다. 그림은 figure_svg에 간단한 SVG 코드로 넣는다: <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 200">로 시작, 어두운 남색 배경(#0d1330) 위에 밝은 색 도형·점·선·화살표·짧은 한글 글자만, script·image·foreignObject·외부 주소·애니메이션 금지, 5000자 이내. 그래프는 축 이름을 적는다. 사진이 있어야 하는 자료는 만들지 말고 모식도나 표로 바꾼다. figure_caption에는 그림·표 설명 한 줄. 그림·표가 필요 없는 문항은 이 칸들을 비운다. 문제 글에는 '표는', '그림은'처럼 자료를 가리킨다.
+`:''}12. 아래 이미 있는 문항과 같은 내용을 반복하지 않는다.
 ${have||'- (아직 없음)'}
 
 [이번에 만들 문항]
@@ -987,7 +1019,9 @@ function wsFromGem(x,pl){const it=wsItem({t:x.t,q:x.q,ex:x.ex,c:x.c,lv:x.lv,use:
  if(it.t==='mc'){it.ch=(x.ch||[]).map(String);it.a=Number.isInteger(x.answer_index)?x.answer_index:-1}
  if(it.t==='ox')it.a=x.answer_ox==='O'||x.answer_ox==='X'?x.answer_ox:'';
  if(it.t==='blank')it.a=(x.answer_texts||[]).map(String).filter(v=>v.trim());
- if(it.t==='order')it.items=(x.order_items||[]).map(String);return it}
+ if(it.t==='order')it.items=(x.order_items||[]).map(String);
+ if(it.t==='ev'){it.s=String(x.s||'');it.ch=(x.ch||[]).map(String);it.a=(x.answer_indexes||[]).map(v=>Number.isInteger(v)?v:-1);it.bk=it.a.map((_,j)=>j?'근거':'결론');it.use=['main']}
+ figGem(it,x);return it}
 async function wsGenerate(pl){const g=W.gen,d=W.db[pl],tot=g.n.하+g.n.중+g.n.상;
  if(!W.src[pl])return toast('교과서 본문을 먼저 올려 주세요 (Gemini 설정 탭)');
  if(!tot||tot>15)return toast('한 번에 1~15문항까지 만들 수 있어요');
@@ -1019,7 +1053,7 @@ async function wsImport(files){let add=0,skip=0,bad=0,upd=0;const touched=new Se
   for(const [pl,items] of groups){if(!PL_PAGES[pl]||!Array.isArray(items)){bad++;continue}await wsLoad(pl);const d=W.db[pl];
    for(const x of items){const it=wsItem(x,pl);if(!TYPE[it.t]){bad++;continue}if(!it.id||!it.id.startsWith(pl+'-'))it.id=wsNextId(pl);const at=d.items.findIndex(o=>o.id===it.id);if(at>=0){if(d.items[at].status==='draft'){d.items[at]=it;upd++;touched.add(pl)}else skip++;continue}d.items.push(it);add++;touched.add(pl)}}}
  for(const pl of touched)await wsSave(pl);return{add,skip,bad,upd}}
-const ansText=it=>it.t==='mc'?((it.a+1)+'번 '+((it.ch||[])[it.a]||'')):it.t==='ox'?it.a:it.t==='blank'?(it.a||[]).join(' / '):(it.items||[]).join(' → ');
+const ansText=it=>it.t==='ev'?evAns(it):it.t==='mc'?((it.a+1)+'번 '+((it.ch||[])[it.a]||'')):it.t==='ox'?it.a:it.t==='blank'?(it.a||[]).join(' / '):(it.items||[]).join(' → ');
 function wsTSV(pl){const h=['id','상태','유형','난이도','개념','쓰임새','문제','보기','정답','해설','쪽','근거 문장','계산','검사'];
  return[h.join('\t')].concat(W.db[pl].items.map(it=>{const k=wsCheck(it,pl);return[it.id,STT[it.status],TYPE[it.t],it.lv,CON[it.c]||'',(it.use||[]).map(u=>USE[u]).join(','),it.q,(it.ch||[]).join(' | '),ansText(it),it.ex,it.src&&it.src.page||'',it.src&&it.src.quote||'',it.calc?'O':'',k.red.concat(k.yel).join(' / ')].map(clean).join('\t')})).join('\n')}
 function wsDownload(name,txt){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
@@ -1058,7 +1092,7 @@ function wsGen(pl,d){const g=W.gen,src=W.src[pl],pg=PL_PAGES[pl];
  return`<h3>AI로 문제 만들기 (Gemini)</h3>
  ${W.key?'':'<p class="no sm">먼저 "Gemini 설정" 탭에서 API 키를 넣어 주세요.</p>'}${src?`<p class="sm mut">근거로 보낼 교과서 본문: ${pg[0]}~${pg[1]}쪽 (${src.length.toLocaleString()}자)</p>`:'<p class="no sm">교과서 본문이 아직 없어요. "Gemini 설정" 탭에서 교과서 md 파일을 한 번 올려 주세요.</p>'}
  <div class="grid3" style="gap:8px;margin-top:8px">${['하','중','상'].map(l=>`<label class="sm">난이도 ${l}<input type="number" min="0" max="15" data-gn="${l}" value="${g.n[l]}"></label>`).join('')}</div>
- <p class="sm" style="margin:10px 0 4px">문항 유형</p><div class="row">${Object.entries(TYPE).map(([k,t])=>`<label class="sm"><input type="checkbox" data-gt="${k}" ${g.t[k]?'checked':''} ${cbx}>${t}</label>`).join('')}</div>
+ <label class="sm" style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type="checkbox" id="gFig" ${W.gen.fig?'checked':''} ${cbx}>그림·표도 함께 만들기 (표, 간단한 모식도·그래프. 사진은 선생님이 직접 올려 주세요)</label><p class="sm" style="margin:10px 0 4px">문항 유형</p><div class="row">${Object.entries(TYPE).map(([k,t])=>`<label class="sm"><input type="checkbox" data-gt="${k}" ${g.t[k]?'checked':''} ${cbx}>${t}</label>`).join('')}</div>
  <div class="grid2" style="gap:8px;margin-top:10px"><label class="sm">쓰임새<select id="gU">${Object.entries(USE).filter(([k])=>k!=='debuff').map(([k,t])=>opt(k,g.u,t)).join('')}</select></label>
  <p class="sm mut" style="margin-top:22px">계산 문제는 만들지 않는다. 수치는 "A는 B보다 멀다"처럼 크기 비교까지만, 중학교에서 배우지 않는 단위(lx 등)는 숫자만.</p></div>
  <label class="sm" style="display:block;margin-top:10px">추가 요청 (선택)<textarea id="gM" rows="2" placeholder="예: 교과서 표 1의 별 자료를 활용해 줘">${esc(g.more)}</textarea></label>
@@ -1087,17 +1121,17 @@ function wsSet(pl,d){return`<h3>Gemini API 키</h3><p class="sm">키는 <b>이 �
 /* ---- 고치는 창 ---- */
 function wsOpen(id){const pl=W.pl,d=W.db[pl],it=id?d.items.find(x=>x.id===id):{id:wsNextId(pl,'t'),t:'mc',q:'',ch:['','','',''],a:0,ex:'',c:'',std:STD_OF(pl),lv:'중',ach:'',use:['monster'],src:{page:null,quote:''},calc:false,status:'draft',origin:'teacher',checks:[]};
  if(!it)return;W.ed=JSON.parse(JSON.stringify(it));W.edNew=!id;wsEdPaint();$('sheet').classList.add('on')}
-function wsPv(e){return`<div class="q" style="margin:0"><b>${esc(e.q||'(문제)')}</b>${e.t==='mc'?`<div class="opts">${(e.ch||[]).map((c,j)=>`<button disabled class="${j===e.a?'pick':''}">${esc(c)}</button>`).join('')}</div>`:e.t==='ox'?`<div class="opts"><button disabled class="${e.a==='O'?'pick':''}">O</button><button disabled class="${e.a==='X'?'pick':''}">X</button></div>`:e.t==='blank'?'<input disabled placeholder="정답 입력" style="margin-top:10px">':`<div class="ord">${dshuf(e.items||[],e.id).map(x=>`<button disabled>${esc(x)}</button>`).join('')}</div>`}<p class="sm mut" style="margin:8px 0 0">정답: ${esc(ansText(e))}<br>해설: ${esc(e.ex)}</p></div>`}
+function wsPv(e){return`<div class="q" style="margin:0"><b>${esc(e.q||'(문제)')}</b>${figHTML(e.fig)}${e.t==='ev'?evPvHTML(e):e.t==='mc'?`<div class="opts">${(e.ch||[]).map((c,j)=>`<button disabled class="${j===e.a?'pick':''}">${esc(c)}</button>`).join('')}</div>`:e.t==='ox'?`<div class="opts"><button disabled class="${e.a==='O'?'pick':''}">O</button><button disabled class="${e.a==='X'?'pick':''}">X</button></div>`:e.t==='blank'?'<input disabled placeholder="정답 입력" style="margin-top:10px">':`<div class="ord">${dshuf(e.items||[],e.id).map(x=>`<button disabled>${esc(x)}</button>`).join('')}</div>`}<p class="sm mut" style="margin:8px 0 0">정답: ${esc(ansText(e))}<br>해설: ${esc(e.ex)}</p></div>`}
 function wsChk(e){const k=wsCheck(e,W.pl);return(k.red.length?`<p class="sm no" style="margin:4px 0"><b>고쳐야 승인 가능</b><br>${k.red.map(esc).join('<br>')}</p>`:'')+(k.yel.length?`<p class="sm" style="margin:4px 0;color:var(--gold)"><b>확인할 것</b><br>${k.yel.map(esc).join('<br>')}</p><label class="sm" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="eOk" ${cbx}>노란 표시를 확인했고, 이대로 승인해도 된다</label>`:'')+(!k.red.length&&!k.yel.length?'<p class="sm ok" style="margin:4px 0">검사 통과</p>':'')}
 function wsEdPaint(){const e=W.ed,lab=(t,h)=>`<label class="sm" style="display:block;margin-top:10px">${t}${h}</label>`;
  $('sheetIn').innerHTML=`<div class="row" style="justify-content:space-between"><span class="tag b">${esc(e.id)} · ${STT[e.status]} · ${esc(e.origin||'')}</span><button id="eX">닫기</button></div>
  ${lab('유형',`<select id="eT">${Object.entries(TYPE).map(([k,t])=>opt(k,e.t,t)).join('')}</select>`)}
- ${lab('문제'+(e.t==='blank'?' (빈칸 자리에 ( ) 넣기)':''),`<textarea id="eQ" rows="3">${esc(e.q)}</textarea>`)}
- ${e.t==='mc'?lab('보기 (한 줄에 하나, 2~5개)',`<textarea id="eCh" rows="4">${esc((e.ch||[]).join('\n'))}</textarea>`)+lab('정답',`<select id="eA">${(e.ch||[]).map((c,i)=>opt(i,e.a,(i+1)+'번: '+String(c).slice(0,40))).join('')}${Number.isInteger(e.a)&&e.a>=0&&e.a<(e.ch||[]).length?'':opt(-1,-1,'(정답 고르기)')}</select>`)
+ ${lab('문제'+(e.t==='blank'?' (빈칸 자리에 ( ) 넣기)':e.t==='ev'?' (상황·자료와 질문. 예: 별 A와 B 중 지구에서 더 가까운 별은?)':''),`<textarea id="eQ" rows="3">${esc(e.q)}</textarea>`)}
+ ${e.t==='ev'?evEdHTML(e,lab):e.t==='mc'?lab('보기 (한 줄에 하나, 2~5개)',`<textarea id="eCh" rows="4">${esc((e.ch||[]).join('\n'))}</textarea>`)+lab('정답',`<select id="eA">${(e.ch||[]).map((c,i)=>opt(i,e.a,(i+1)+'번: '+String(c).slice(0,40))).join('')}${Number.isInteger(e.a)&&e.a>=0&&e.a<(e.ch||[]).length?'':opt(-1,-1,'(정답 고르기)')}</select>`)
  :e.t==='ox'?lab('정답',`<select id="eA">${opt('',e.a,'(고르기)')}${opt('O',e.a)}${opt('X',e.a)}</select>`)
  :e.t==='blank'?lab('인정할 답 (쉼표로 구분. 띄어쓰기는 무시하고 채점)',`<input id="eA" value="${esc((e.a||[]).join(', '))}">`)
  :lab('항목 (정답 순서대로 한 줄에 하나, 3~6개. 학생에게는 섞여서 나감)',`<textarea id="eIt" rows="5">${esc((e.items||[]).join('\n'))}</textarea>`)}
- ${lab('해설',`<textarea id="eEx" rows="3">${esc(e.ex)}</textarea>`)}
+ ${figEdHTML(e,lab)}${lab('해설',`<textarea id="eEx" rows="3">${esc(e.ex)}</textarea>`)}
  <div class="grid3" style="gap:8px">${lab('개념',`<select id="eC">${opt('',e.c,'(고르기)')}${Object.entries(CON).map(([k,v])=>opt(k,e.c,v)).join('')}</select>`)}${lab('난이도',`<select id="eL">${opt('',e.lv,'(고르기)')}${['하','중','상'].map(v=>opt(v,e.lv)).join('')}</select>`)}${lab('성취수준 (선택)',`<input id="eAch" value="${esc(e.ach||'')}" placeholder="예: A~B">`)}</div>
  <p class="sm" style="margin:10px 0 4px">쓰임새</p><div class="row">${Object.entries(USE).map(([k,t])=>`<label class="sm"><input type="checkbox" data-eu="${k}" ${(e.use||[]).includes(k)?'checked':''} ${cbx}>${t}</label>`).join('')}<label class="sm"><input type="checkbox" id="eCalc" ${e.calc?'checked':''} ${cbx}>계산 문제</label></div>
  <div class="grid2" style="gap:8px;grid-template-columns:120px 1fr">${lab('교과서 쪽',`<input id="eP" type="number" min="277" max="312" value="${e.src&&e.src.page||''}">`)}${lab('근거 문장 (교과서에서 그대로)',`<textarea id="eS" rows="2">${esc(e.src&&e.src.quote||'')}</textarea>`)}</div>
@@ -1107,20 +1141,20 @@ function wsEdPaint(){const e=W.ed,lab=(t,h)=>`<label class="sm" style="display:b
  <div class="row" style="margin-top:12px"><button class="go" id="eApv">승인하고 저장</button><button id="eSv">초안으로 저장</button>${W.edNew?'':`<button id="eArc">보관</button>`}<button id="eX2">저장 안 하고 닫기</button></div>`;
  const sh=$('sheetIn'),cl=()=>{W.ed=null;$('sheet').classList.remove('on')};$('eX').onclick=cl;$('eX2').onclick=cl;
  sh.oninput=ev=>{if(ev.target.id==='eOk')return;wsEdRead();$('eChk').innerHTML=wsChk(W.ed);$('ePv').innerHTML=wsPv(W.ed)};
- sh.onchange=ev=>{const id=ev.target.id;if(id==='eOk')return;wsEdRead();if(id==='eT'){const x=W.ed;if(x.t==='mc'&&!Array.isArray(x.ch)){x.ch=['','','',''];x.a=-1}if(x.t==='ox'&&!['O','X'].includes(x.a))x.a='';if(x.t==='blank'&&!Array.isArray(x.a))x.a=[];if(x.t==='order'&&!Array.isArray(x.items))x.items=[];if(x.t==='mc'&&!Number.isInteger(x.a))x.a=-1}
-  if(id==='eT'||id==='eCh')wsEdPaint();else{$('eChk').innerHTML=wsChk(W.ed);$('ePv').innerHTML=wsPv(W.ed)}};
+ sh.onchange=ev=>{const id=ev.target.id;if(id==='eOk')return;wsEdRead();if(id==='eT'){const x=W.ed;if(x.t==='mc'&&!Array.isArray(x.ch)){x.ch=['','','',''];x.a=-1}if(x.t==='ox'&&!['O','X'].includes(x.a))x.a='';if(x.t==='blank'&&!Array.isArray(x.a))x.a=[];if(x.t==='order'&&!Array.isArray(x.items))x.items=[];evTypeInit(x);if(x.t==='mc'&&!Number.isInteger(x.a))x.a=-1}
+  if(id==='eT'||id==='eCh'||id==='eEvS'||id==='eEvCh')wsEdPaint();else{$('eChk').innerHTML=wsChk(W.ed);$('ePv').innerHTML=wsPv(W.ed)}};
  const ck=$('eCk');if(ck)ck.onclick=()=>{wsEdRead();W.ed.checks=[];wsEdPaint()};
- $('eSv').onclick=()=>wsEdSave(W.edNew?'draft':W.ed.status==='approved'?'draft':W.ed.status);$('eApv').onclick=()=>wsEdSave('approved');const ar=$('eArc');if(ar)ar.onclick=()=>wsEdSave('archived')}
+ $('eSv').onclick=()=>wsEdSave(W.edNew?'draft':W.ed.status==='approved'?'draft':W.ed.status);$('eApv').onclick=()=>wsEdSave('approved');const ar=$('eArc');if(ar)ar.onclick=()=>wsEdSave('archived');figEdBind()}
 function wsEdRead(){const e=W.ed;if(!e)return;const v=id=>{const x=$(id);return x?x.value:null},lines=s=>String(s||'').split('\n').map(x=>x.trim()).filter(Boolean);
  const t=v('eT');if(t&&t!==e.t)e.t=t;e.q=v('eQ')||'';e.ex=v('eEx')||'';e.c=v('eC')||'';e.lv=v('eL')||'';e.ach=(v('eAch')||'').trim();
  e.src={page:+v('eP')||null,quote:(v('eS')||'').trim()};e.calc=!!($('eCalc')&&$('eCalc').checked);e.use=[...document.querySelectorAll('#sheetIn [data-eu]')].filter(x=>x.checked).map(x=>x.dataset.eu);
  if(e.t==='mc'&&$('eCh')){e.ch=lines(v('eCh'));e.a=$('eA')?+v('eA'):-1}
  if(e.t==='ox'&&$('eA')&&$('eA').tagName==='SELECT'&&!$('eCh'))e.a=v('eA');
  if(e.t==='blank'&&$('eA')&&$('eA').tagName==='INPUT')e.a=String(v('eA')).split(/[,，]/).map(x=>x.trim()).filter(Boolean);
- if(e.t==='order'&&$('eIt'))e.items=lines(v('eIt'))}
+ if(e.t==='order'&&$('eIt'))e.items=lines(v('eIt'));evEdRead(e);figEdRead(e)}
 async function wsEdSave(st){wsEdRead();const e=W.ed,pl=W.pl,k=wsCheck(e,pl);
  if(st==='approved'){if(k.red.length)return toast('빨간 항목을 먼저 고쳐 주세요');if(k.yel.length&&!($('eOk')&&$('eOk').checked))return toast('노란 표시를 확인했다는 칸을 체크해 주세요')}
- if(e.t!=='mc'){delete e.ch}if(e.t!=='order')delete e.items;if(e.t==='order')delete e.a;
+ if(e.t!=='mc'&&e.t!=='ev'){delete e.ch}if(e.t!=='order')delete e.items;if(e.t==='order')delete e.a;if(e.t!=='ev'){delete e.s;delete e.bk}if(!e.fig)delete e.fig;
  e.status=st;const d=W.db[pl],i=d.items.findIndex(x=>x.id===e.id);if(i>=0)d.items[i]=e;else d.items.push(e);
  try{await wsSave(pl);toast(st==='approved'?'승인했어요. 출제를 눌러야 학생에게 나가요':st==='archived'?'보관함으로 옮겼어요':'저장했어요');W.ed=null;$('sheet').classList.remove('on');wsPaint()}catch(er){toast('저장하지 못했어요: '+(er.code||er.message))}}
 /* ---- 버튼 연결 ---- */
@@ -1147,7 +1181,7 @@ function wsBind(el,pl,d){const on=(id,ev,f)=>{const x=el.querySelector('#'+id);i
  // AI로 만들기
  el.querySelectorAll('[data-gn]').forEach(i=>i.onchange=()=>{W.gen.n[i.dataset.gn]=Math.max(0,Math.min(15,Math.floor(+i.value||0)))});
  el.querySelectorAll('[data-gt]').forEach(i=>i.onchange=()=>{W.gen.t[i.dataset.gt]=i.checked?1:0});
- on('gU','onchange',e=>{W.gen.u=e.target.value;if(W.gen.u==='tank'){W.gen.t={mc:0,ox:1,blank:0,order:0};wsPaint()}});on('gM','oninput',e=>{W.gen.more=e.target.value});
+ on('gFig','onchange',e=>{W.gen.fig=e.target.checked?1:0});on('gU','onchange',e=>{W.gen.u=e.target.value;if(W.gen.u==='tank'){W.gen.t={mc:0,ox:1,blank:0,order:0};wsPaint()}});on('gM','oninput',e=>{W.gen.more=e.target.value});
  on('wsGo','onclick',()=>wsGenerate(pl));
  // 메인 퀘스트
  const mSave=async m=>{d.main=m;try{await wsSave(pl)}catch(e){toast('저장하지 못했어요: '+(e.code||e.message))}wsPaint()};
@@ -1170,6 +1204,141 @@ function wsBind(el,pl,d){const on=(id,ev,f)=>{const x=el.querySelector('#'+id);i
  on('gTe','onclick',async e=>{e.target.disabled=true;e.target.textContent='시험 중…';try{const j=await gem('models/'+wsModel()+':generateContent',{contents:[{role:'user',parts:[{text:'연결 시험입니다. "연결됨"이라고만 답하세요.'}]}]});const t=(((j.candidates||[])[0]||{}).content||{}).parts;W.msg='연결됨 ('+wsModel()+'): '+((t||[]).map(x=>x.text||'').join('').trim().slice(0,40)||'응답 받음')}catch(er){W.msg='연결 실패: '+er.message}wsPaint()});
  on('gSrc','onchange',async e=>{const f=e.target.files[0];if(!f)return;try{const n=await wsUploadMd(f);W.msg=`교과서 본문을 ${n}개 소단원으로 나눠 저장했어요.`}catch(er){W.msg='저장하지 못했어요: '+(er.code||er.message)}wsPaint()});
  on('gBs','onclick',async()=>{const list=$('gBan').value.split('\n').map(x=>x.trim()).filter(Boolean);try{await F.setDoc(D('config','workshop'),{ban:list});W.ban=list;BG.clear();toast('금지어 '+list.length+'개 저장')}catch(e){toast('저장하지 못했어요: '+(e.code||e.message))}wsPaint()})}
+
+/* ---- 그림·표 + 근거 빈칸 문제 (8판, 2026-12-09) ----
+   1) 그림·표: 모든 유형의 문항에 fig를 붙일 수 있다. 메인 퀘스트·몬스터 사냥·보스전 딜러 문제에 함께 나온다.
+      fig = {img:'data:image/…' 또는 'https://…', tb:{h:[제목 칸], r:[{c:[칸…]}…]}, cap:'설명', alt:'그림 설명(화면 읽기용)'}
+      표는 글자로 그려서 저사양 태블릿에서도 가볍다. 그림은 문제 공방에서 올릴 때 약 150KB 이하로 줄여 저장한다
+      (Firestore 문서 한 개는 1MB까지라서). 표 줄은 Firestore가 '배열 안 배열'을 못 받아서 {c:[…]} 모양으로 둔다.
+   2) 근거 빈칸(ev): 상황·질문(q) + 답 문장(s, 빈칸 '(   )' 1~4개) + 보기 묶음(ch).
+      학생은 보기를 빈칸으로 끌어다 놓거나, 빈칸을 누르고 보기를 눌러 채운다(태블릿용).
+      정답(a: 빈칸마다 보기 번호)은 정답표(keys)에만 있고 학생 화면에는 없다. 학생 화면에는 보기 순서를 섞어 내보낸다.
+      빈칸마다 따로 채점해 부분 점수를 준다. 결론 빈칸은 맞고 근거 빈칸이 틀리면 progress.cf['E|장소~문항']에 모아
+      교사 학급 현황의 '오개념 신호'에 보여 준다. 메인 퀘스트에서만 나간다(서버 채점). */
+const FIG_SRC=s=>/^data:image\/(png|jpe?g|webp|gif|svg\+xml)[;,]/i.test(s)||/^https:\/\/[^\s"'<>()]+$/i.test(s);
+const tbRows=t=>(t&&Array.isArray(t.r)?t.r:[]).map(r=>Array.isArray(r)?r:r&&Array.isArray(r.c)?r.c:[]).filter(r=>r.length);
+const CIRC='①②③④⑤⑥⑦⑧';
+function figHTML(f){if(!f||typeof f!=='object')return'';let h='';const src=String(f.img||'');
+ if(src&&FIG_SRC(src))h+=`<img class="figi" src="${esc(src)}" alt="${esc(f.alt||f.cap||'문제 그림')}">`;
+ const rows=tbRows(f.tb),hd=f.tb&&Array.isArray(f.tb.h)?f.tb.h:[];
+ if(rows.length)h+=`<div class="scroll"><table class="figt">${hd.some(x=>String(x).trim())?`<tr>${hd.map(c=>`<th>${esc(c)}</th>`).join('')}</tr>`:''}${rows.map(r=>`<tr>${r.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+ return h?`<figure class="fig">${h}${f.cap?`<figcaption class="sm mut">${esc(f.cap)}</figcaption>`:''}</figure>`:''}
+function figNorm(f){if(!f||typeof f!=='object')return null;const o={},src=String(f.img||'').trim(),cap=String(f.cap||'').trim(),alt=String(f.alt||'').trim();
+ if(src)o.img=src;if(cap)o.cap=cap.slice(0,200);if(alt)o.alt=alt.slice(0,200);
+ const rows=tbRows(f.tb).slice(0,15).map(r=>({c:r.slice(0,8).map(x=>String(x==null?'':x).slice(0,80))}));
+ if(rows.length)o.tb={h:(f.tb&&Array.isArray(f.tb.h)?f.tb.h:[]).slice(0,8).map(x=>String(x).slice(0,80)),r:rows};
+ return o.img||o.tb?o:null}
+const figOf=it=>it&&it.fig?{fig:it.fig}:{};
+const figTxt=f=>f?[f.cap||'',...((f.tb&&f.tb.h)||[]),...tbRows(f&&f.tb).flat()].map(String):[];
+function figSize(o,what){const n=new Blob([JSON.stringify(o)]).size;if(n>950000)throw new Error(what+' 크기가 '+Math.round(n/1024)+'KB예요. 소단원 하나는 1MB를 넘을 수 없어요. 그림을 몇 개 빼거나 표로 바꿔 주세요')}
+// 그림 파일을 작게 줄인다: 선 그림은 PNG, 사진은 JPEG. 약 150KB(글자 수 20만) 이하
+async function figShrink(file){
+ if(/svg/i.test(file.type)){if(file.size>150000)throw new Error('SVG 그림이 너무 커요(150KB까지)');return await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=()=>no(new Error('그림 파일을 읽지 못했어요'));r.readAsDataURL(file)})}
+ const url=URL.createObjectURL(file);
+ try{const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error('그림 파일을 열지 못했어요. 사진(jpg)·캡처(png) 파일인지 확인해 주세요'));i.src=url});
+  const draw=w=>{const s=Math.min(1,w/im.naturalWidth),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*s));c.height=Math.max(1,Math.round(im.naturalHeight*s));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);return c};
+  const LIM=200000;let d=draw(900).toDataURL('image/png');if(d.length<=LIM)return d;
+  for(const [w,q] of [[900,.82],[760,.72],[620,.62],[480,.55]]){d=draw(w).toDataURL('image/jpeg',q);if(d.length<=LIM)return d}
+  throw new Error('그림이 너무 커서 줄이지 못했어요. 필요한 부분만 잘라서 올려 주세요')}finally{URL.revokeObjectURL(url)}}
+
+/* 근거 빈칸 */
+const EV_RE=/\(\s*\)/g;
+const evN=s=>(String(s||'').match(EV_RE)||[]).length;
+const evParts=s=>String(s||'').split(EV_RE);
+const evRole=(it,j)=>{const b=(it.bk||[])[j];return b==='결론'||b==='근거'?b:(j?'근거':'결론')};
+function evItem(it,x){if(it.t!=='ev')return;it.s=String(x.s||'').replace(/_{3,}/g,'(   )');it.ch=(x.ch||[]).map(String);
+ it.a=[].concat(x.a==null?[]:x.a).map(v=>v==null||v===''||!Number.isInteger(+v)?-1:+v);it.bk=it.a.map((_,j)=>evRole({bk:x.bk},j))}
+// 출제본(학생용, 정답 없음)과 정답표. 보기 순서는 문항 id로 정해진 순서로 섞는다
+function evMain(it){const ord=dshuf(it.ch.map((_,i)=>i),it.id+'ev'),bk=it.a.map((_,j)=>evRole(it,j));
+ return{main:Object.assign({t:'ev',id:it.id,q:it.q,s:it.s,c:it.c,ch:ord.map(i=>it.ch[i]),n:it.a.length,bk},figOf(it)),key:{t:'ev',id:it.id,a:it.a.map(x=>ord.indexOf(x)),bk,ex:it.ex}}}
+function evCheck(it,red,yel,pl){const f=it.fig;
+ if(f&&f.tb&&it.origin==='gemini'&&pl){const src=((W.src[pl]||'')+' '+(W.rev[pl]||'')).replace(/(\d),(\d)/g,'$1$2');if(src.trim()){const nums=figTxt(f).join(' ').match(/\d+(?:\.\d+)?/g)||[],miss=[...new Set(nums)].filter(x=>!(+x<=10&&!x.includes('.'))&&!src.includes(x));if(miss.length)yel.push('표에 교과서에 없는 수: '+miss.join(', '))}}
+ if(f&&f.img&&!FIG_SRC(String(f.img)))red.push('그림 주소가 올바르지 않음 (https:// 주소나 올린 그림만)');
+ if(f&&f.img&&String(f.img).length>270000)red.push('그림이 너무 큼(약 200KB 넘음). 그림을 다시 올려 주세요');
+ if(it.t!=='ev')return;const n=evN(it.s),ch=(it.ch||[]).map(x=>String(x).trim()),a=it.a||[];
+ if(!String(it.s||'').trim())red.push('답 문장 없음');else if(n<1||n>4)red.push('답 문장의 빈칸 ( )은 1~4개');
+ if(ch.length<3||ch.length>8)red.push('보기 묶음은 3~8개');if(ch.some(x=>!x))red.push('빈 보기');if(new Set(ch).size!==ch.length)red.push('같은 보기가 있음');
+ if(a.length!==n||a.some(k=>!(Number.isInteger(k)&&k>=0&&k<ch.length)))red.push('빈칸마다 정답 보기를 골라 주세요');else if(new Set(a).size!==a.length)red.push('한 보기를 두 빈칸의 정답으로 쓸 수 없음');
+ if(n&&ch.length&&ch.length<=n)yel.push('보기가 빈칸 수보다 많아야 헷갈리는 오답이 생김');
+ if(n>=2&&!a.map((_,j)=>evRole(it,j)).includes('결론'))yel.push('결론 빈칸이 없어 오개념 신호(결론은 맞고 근거는 틀림)를 모으지 않음');
+ if(n>=2&&!a.map((_,j)=>evRole(it,j)).includes('근거'))yel.push('근거 빈칸이 없음');
+ if((it.use||[]).some(u=>u!=='main'))yel.push('근거 빈칸은 메인 퀘스트에만 나감');
+ const cr=ch.filter((x,k)=>a.includes(k)),chars=ch.map(x=>x.length),avg=chars.reduce((s,x)=>s+x,0)/(chars.length||1);
+ if(cr.some(x=>x.length>avg*2.2&&x.length>14))yel.push('정답 보기만 유난히 길면 길이로 답이 보임')}
+const evAns=it=>(it.a||[]).map((k,j)=>(CIRC[j]||'')+' '+((it.ch||[])[k]||'?')).join(' / ');
+// 학생 화면
+const EVS={}; // 문항마다 지금 고른 빈칸
+const evInit=q=>Array(q.n||evN(q.s)).fill(null);
+function evHTML(q,i,a){a=a||[];const parts=evParts(q.s),sel=EVS[i];let s='';
+ parts.forEach((p,j)=>{s+=esc(p);if(j<parts.length-1){const v=a[j],full=v!=null&&q.ch[v]!=null;
+  s+=`<button type="button" class="evb${full?' full':''}${sel===j?' sel':''}" data-eb="${i}" data-j="${j}" aria-label="빈칸 ${j+1}${full?': '+esc(q.ch[v])+' (누르면 비움)':''}">${full?esc(q.ch[v]):`<span class="mut">${CIRC[j]||''} ${esc((q.bk||[])[j]||'')}</span>`}</button>`}});
+ return`<div class="evs">${s}</div><p class="sm mut" style="margin:8px 0 4px">보기를 빈칸으로 끌어다 놓거나, 빈칸을 누른 뒤 보기를 누르세요. 채운 빈칸을 누르면 비워져요.</p><div class="evc">${q.ch.map((c,k)=>`<button type="button" class="evk" data-ek="${i}" data-k="${k}" ${a.includes(k)?'disabled':''}>${esc(c)}</button>`).join('')}</div>`}
+function evBind(ans,paint){
+ const put=(i,j,k)=>{const a=ans[i];const was=a.indexOf(k);if(was>=0)a[was]=null;a[j]=k;const nx=a.findIndex(v=>v==null);EVS[i]=nx>=0?nx:undefined;paint()};
+ const clr=()=>document.querySelectorAll('.evb.over').forEach(z=>z.classList.remove('over'));
+ document.querySelectorAll('#sheetIn [data-eb]').forEach(b=>b.onclick=()=>{const i=+b.dataset.eb,j=+b.dataset.j;if(ans[i][j]!=null){ans[i][j]=null;EVS[i]=j}else EVS[i]=EVS[i]===j?undefined:j;paint()});
+ document.querySelectorAll('#sheetIn [data-ek]').forEach(b=>{const i=+b.dataset.ek,k=+b.dataset.k;
+  b.onclick=()=>{if(b._drag)return;const a=ans[i];let j=EVS[i];if(j==null||a[j]!=null)j=a.findIndex(v=>v==null);if(j<0)return toast('빈칸이 모두 찼어요. 바꿀 빈칸을 눌러 비운 뒤 고르세요');put(i,j,k)};
+  b.onpointerdown=e=>{if(b.disabled||(e.button||0)>0)return;const x0=e.clientX,y0=e.clientY;let g=null;b._drag=0;
+   const at=ev=>{const t=document.elementFromPoint(ev.clientX,ev.clientY),bl=t&&t.closest&&t.closest('[data-eb]');return bl&&+bl.dataset.eb===i?bl:null};
+   const mv=ev=>{if(!g&&Math.hypot(ev.clientX-x0,ev.clientY-y0)<8)return;ev.preventDefault();
+    if(!g){g=b.cloneNode(true);g.className='evk evg';g.removeAttribute('data-ek');document.body.appendChild(g);b._drag=1}
+    g.style.left=ev.clientX+'px';g.style.top=ev.clientY+'px';clr();const bl=at(ev);if(bl)bl.classList.add('over')};
+   const up=ev=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);if(!g)return;g.remove();clr();
+    setTimeout(()=>{b._drag=0},0);const bl=ev.type==='pointerup'&&at(ev);if(bl)put(i,+bl.dataset.j,k)};
+   addEventListener('pointermove',mv,{passive:false});addEventListener('pointerup',up);addEventListener('pointercancel',up)}})}
+function evRes(q,r,i){const b=r.bl&&r.bl[i];if(!b||q.t!=='ev')return'';
+ return`<div class="sm" style="margin:2px 0">${[...b].map((x,j)=>`${CIRC[j]||''} ${esc((q.bk||[])[j]||'빈칸')} <b class="${x==='1'?'ok':'no'}">${x==='1'?'○':'×'}</b>`).join(' · ')}</div>`}
+// 문제 공방 미리보기(정답을 채운 모습)
+function evPvHTML(e){const ch=e.ch||[],parts=evParts(e.s);
+ return`<div class="evs">${parts.map((p,j)=>esc(p)+(j<parts.length-1?`<span class="evb full">${esc(ch[(e.a||[])[j]]||CIRC[j]||'')}</span>`:'')).join('')}</div><div class="evc">${(ch.length>1?dshuf(ch,e.id+'ev'):ch).map(c=>`<button disabled class="evk">${esc(c)}</button>`).join('')}</div>`}
+// 채점기: 빈칸마다 채점. 결론은 맞고 근거가 틀리면 오개념 신호
+function evJudge(P,q,k,a){const n=(k.a||[]).length;a=Array.isArray(a)?a.slice(0,n):[];const bl=k.a.map((x,j)=>a[j]===x),c=bl.filter(Boolean).length;
+ const idx=k.a.map((_,j)=>j),cl=idx.filter(j=>evRole(k,j)==='결론'),rs=idx.filter(j=>evRole(k,j)==='근거');
+ if(k.id&&cl.length&&rs.length){const cf=P.cf||(P.cf={}),key='E|'+q+'~'+k.id,r=cf[key]||(cf[key]={n:0,w:0,p:{}});r.n++;
+  if(cl.every(j=>bl[j])&&rs.some(j=>!bl[j])){r.w++;rs.filter(j=>!bl[j]).forEach(j=>{const v=a[j],t=Number.isInteger(v)?String(v):'빈칸';r.p[t]=(r.p[t]||0)+1})}
+  const cap=typeof FIRE!=='undefined'&&FIRE.cap||150,ks=Object.keys(cf);if(ks.length>cap)ks.sort((x,y)=>(cf[x].w-cf[y].w)||(cf[x].n-cf[y].n)).slice(0,ks.length-cap).forEach(z=>delete cf[z])}
+ return{cr:n?c/n:0,all:n>0&&c===n,bl:bl.map(b=>b?'1':'0').join('')}}
+// 교사 학급 현황 '오개념 신호' 한 줄
+function evSignalRow(key,a){const t=key.indexOf('~'),pl=key.slice(0,t),id=key.slice(t+1),it=(MAIN[pl]||[]).find(x=>x.id===id),place=(PLACES.find(p=>p.id===pl)||{}).n||pl;
+ const top=Object.entries(a.p||{}).filter(([c])=>c!=='빈칸').sort((x,y)=>y[1]-x[1])[0],wr=it&&top?(it.ch||[])[+top[0]]:'';
+ return`<tr><td class="nw sm">${esc(place)}<div class="mut">근거 빈칸</div></td><td>${it?esc(it.q):'<span class="mut">(지금은 출제되지 않은 문제 '+esc(id)+')</span>'}<div class="sm mut">결론은 맞혔지만 근거를 틀림${wr?` · 많이 고른 틀린 근거: <b class="no">${esc(wr)}</b>`:''}${(a.p||{})['빈칸']?` · 근거 빈칸을 비워 둠 ${a.p['빈칸']}회`:''}</div></td><td class="nw" style="text-align:right">${a.s}명<div class="sm mut">${a.w}회</div></td></tr>`}
+// 문제 공방 고치는 창: 근거 빈칸 칸
+function evEdHTML(e,lab){const n=evN(e.s),ch=e.ch||[],a=e.a||[];
+ return lab('답 문장 (빈칸 자리에 ( ) 넣기, 1~4개. 보통 첫 빈칸은 결론, 다음 빈칸은 근거)',`<textarea id="eEvS" rows="2" placeholder="지구로부터 더 가까운 별은 (   )이다. 그 까닭은 (   ) 때문이다.">${esc(e.s||'')}</textarea>`)
+ +lab('보기 묶음 (한 줄에 하나, 3~8개. 정답 말과 흔한 오개념 말을 함께)',`<textarea id="eEvCh" rows="5">${esc(ch.join('\n'))}</textarea>`)
+ +(n?`<div class="grid2" style="gap:8px">${Array.from({length:n},(_,j)=>lab(`빈칸 ${CIRC[j]||j+1} 정답`,`<select id="eEvA${j}">${opt(-1,Number.isInteger(a[j])&&a[j]>=0?a[j]:-1,'(고르기)')}${ch.map((c,k)=>opt(k,a[j],String(c).slice(0,40))).join('')}</select>`)+lab(`빈칸 ${CIRC[j]||j+1} 역할`,`<select id="eEvK${j}">${['결론','근거'].map(v=>opt(v,evRole(e,j))).join('')}</select>`)).join('')}</div>`:'<p class="sm no" style="margin:6px 0 0">답 문장에 빈칸 ( )을 넣으면 빈칸마다 정답을 고를 수 있어요.</p>')
+ +'<p class="sm mut" style="margin:6px 0 0">보기 묶음을 고친 뒤에는 칸 밖을 한 번 누르면 정답 고르기 목록이 바뀌어요. 빈칸마다 따로 채점해 부분 점수를 줘요. 결론 빈칸은 맞고 근거 빈칸이 틀린 학생은 학급 현황의 오개념 신호에 모여요. 학생 화면에서는 보기 순서가 섞여 나가요. 메인 퀘스트에서만 나가요.</p>'}
+function evEdRead(e){if(e.t!=='ev')return;const v=id=>{const x=$(id);return x?x.value:null};
+ if($('eEvS'))e.s=v('eEvS')||'';if($('eEvCh'))e.ch=String(v('eEvCh')||'').split('\n').map(x=>x.trim()).filter(Boolean);
+ const n=evN(e.s),old=e.a||[],ob=e.bk||[];
+ e.a=Array.from({length:n},(_,j)=>{const x=$('eEvA'+j),k=x?+x.value:old[j];return Number.isInteger(k)&&k>=0&&k<(e.ch||[]).length?k:-1});
+ e.bk=Array.from({length:n},(_,j)=>{const x=$('eEvK'+j);return x?x.value:evRole({bk:ob},j)})}
+function evTypeInit(x){if(x.t==='ev'){if(!x.s)x.s='(   )이다. 그 까닭은 (   ) 때문이다.';if(!Array.isArray(x.ch))x.ch=[];if(!Array.isArray(x.a)||x.a.some(v=>!Number.isInteger(v)))x.a=[];if(!(x.use||[]).length||(x.use||[]).some(u=>u!=='main'))x.use=['main']}
+ if(x.t==='blank'&&Array.isArray(x.a)&&x.a.some(v=>typeof v!=='string'))x.a=[]}
+// 문제 공방 고치는 창: 그림·표 칸
+function figEdHTML(e,lab){const f=e.fig||{},tb=f.tb?[(f.tb.h||[]).join(' | ')].concat(tbRows(f.tb).map(r=>r.join(' | '))).join('\n'):'';
+ return`<div class="card" style="margin-top:10px"><b class="sm">그림·표 (선택)</b>
+ <div class="row" style="margin-top:6px;align-items:center">${f.img?`${FIG_SRC(String(f.img))?`<img src="${esc(f.img)}" alt="" style="max-height:90px;max-width:160px;background:#fff;border-radius:6px">`:''}<span class="sm mut">${Math.round(String(f.img).length*.75/1024)}KB</span><button type="button" class="tbtn" id="eImgX">그림 빼기</button>`:''}<label class="sm">${f.img?'다른 그림으로 바꾸기':'그림 올리기 (사진·화면 캡처·그래프)'}<input type="file" id="eImg" accept="image/*"></label></div>
+ ${lab('표 (한 줄에 한 행, 칸은 | 로 나눔. 첫 줄은 제목 칸. 표가 필요 없으면 비워 두기)',`<textarea id="eTb" rows="3" placeholder="별 | 연주 시차(″)&#10;A | 0.5&#10;B | 1.0">${esc(tb)}</textarea>`)}
+ ${lab('그림·표 설명 (선택, 학생 화면에 작게 나옴)',`<input id="eCap" value="${esc(f.cap||'')}" maxlength="200" placeholder="예: 표 1 별의 연주 시차">`)}
+ <p class="sm mut" style="margin:6px 0 0">그림은 태블릿에서 빨리 열리도록 자동으로 줄여서 저장해요(한 장 150KB 이하). 한 소단원 문제 전체가 1MB를 넘을 수 없으니, 숫자 자료는 그림보다 표로 넣어 주세요.</p></div>`}
+function figEdRead(e){const tbx=$('eTb');if(!tbx)return;const f=Object.assign({},e.fig||{});
+ const L=String(tbx.value||'').split('\n').map(x=>x.trim().replace(/^\|+|\|+$/g,'')).filter(x=>x.trim()).map(l=>l.split(/[|\t]/).map(c=>c.trim()));
+ if(L.length>=2)f.tb={h:L[0],r:L.slice(1).map(c=>({c}))};else delete f.tb;
+ f.cap=($('eCap')||{}).value||'';const n=figNorm(f);if(n)e.fig=n;else delete e.fig}
+function figEdBind(){const fi=$('eImg');if(fi)fi.onchange=async ev=>{ev.stopPropagation();const file=fi.files&&fi.files[0];if(!file)return;wsEdRead();
+  try{const d=await figShrink(file);W.ed.fig=figNorm(Object.assign({},W.ed.fig||{},{img:d}));wsEdPaint();toast('그림을 넣었어요 ('+Math.round(d.length*.75/1024)+'KB)')}catch(er){toast(er.message)}};
+ const x=$('eImgX');if(x)x.onclick=()=>{wsEdRead();if(W.ed.fig){delete W.ed.fig.img;const n=figNorm(W.ed.fig);if(n)W.ed.fig=n;else delete W.ed.fig}wsEdPaint()}}
+// Gemini가 만든 표·간단한 SVG 그림을 문항에 붙인다. 그림은 <img>로만 보여 주므로 스크립트가 돌지 않지만, 위험한 태그는 지운다.
+function figSvgClean(s){s=String(s||'').trim().replace(/^```(?:svg|xml)?\s*|```$/g,'').trim();if(!/^<svg[\s>]/i.test(s)||!/<\/svg>\s*$/i.test(s)||s.length>12000)return'';
+ if(/<script|<foreignObject|<iframe|<image|javascript:|data:|@import|url\s*\(\s*['"]?http/i.test(s))return'';
+ s=s.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi,'');if(!/xmlns=/.test(s))s=s.replace(/^<svg/i,'<svg xmlns="http://www.w3.org/2000/svg"');
+ return'data:image/svg+xml;base64,'+btoa(unescape(encodeURIComponent(s)))}
+function figGem(it,x){const head=(x.table_head||[]).map(String),rows=(x.table_rows||[]).map(r=>String(r).split(/\s*\|\s*/));const f={cap:x.figure_caption||''};let made='';
+ if(rows.length&&rows.some(r=>r.join('').trim())){f.tb={h:head,r:rows};made='표'}
+ const img=figSvgClean(x.figure_svg);if(img){f.img=img;f.alt=x.figure_caption||'AI가 그린 그림';made+=(made?'·':'')+'그림'}else if(String(x.figure_svg||'').trim())it.checks.push('AI가 만든 그림이 안전 검사를 통과하지 못해 뺐어요');
+ const n=figNorm(f);if(n){it.fig=n;it.checks.push('AI가 만든 '+made+': 내용과 수치가 교과서와 맞는지 미리보기에서 확인')}}
 
 /* ---- 모바일 게임 틀: HUD, 하단 탭, 로비 (세련된 판타지풍, 자체 디자인) ---- */
 const ic=(d,w)=>`<svg viewBox="0 0 24 24"${w?` width="${w}" height="${w}"`:''} fill="none" stroke="#e8cc8c" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
